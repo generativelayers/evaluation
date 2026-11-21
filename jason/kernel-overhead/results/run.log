@@ -1,0 +1,23 @@
+
+
+*** The jason.jar from classpath is different than jason.jar from configuration, consider to delete the configuration (file ~/.jason/user.properties) or 'unset JASON_HOME'.
+Classpath is
+   C:\Github_repos\generativelayers\evaluation\jason\kernel-overhead\target\lib\jason-interpreter-3.2.0.jar
+Config    is
+   /C:/Github_repos/generativelayers/evaluation/jason/kernel-overhead/target/lib/jason-interpreter-3.2.0.jar
+
+
+Using the jason.jar from classpath
+
+Runtime Services (RTS) is running at 10.223.181.108:33237
+Agent mind inspector is running at http://10.223.181.108:3272
+[GL] Provider: deterministic fake (explicit)
+round(1,lifecycles(10000),direct_us_per_lifecycle(2.40584),governed_us_per_lifecycle(34.22929))
+round(2,lifecycles(10000),direct_us_per_lifecycle(2.60377),governed_us_per_lifecycle(31.0746))
+round(3,lifecycles(10000),direct_us_per_lifecycle(2.40665),governed_us_per_lifecycle(39.92094))
+round(4,lifecycles(10000),direct_us_per_lifecycle(2.6641399999999997),governed_us_per_lifecycle(41.06274))
+round(5,lifecycles(10000),direct_us_per_lifecycle(4.46154),governed_us_per_lifecycle(50.004599999999996))
+phase(memory_start,lifecycles(20000))
+phase(memory_direct,lifecycles(20000))
+phase(memory_governed,lifecycles(20000))
+done(kernel_overhead)

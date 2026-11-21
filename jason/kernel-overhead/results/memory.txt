@@ -1,0 +1,5 @@
+lifecycles: 20000
+used heap after full GC (KB): start 240219, after direct 247968, after governed 314063
+direct adoption: 397 bytes per lifecycle
+governed:        3384 bytes per lifecycle
+GL extra:        2987 bytes per lifecycle

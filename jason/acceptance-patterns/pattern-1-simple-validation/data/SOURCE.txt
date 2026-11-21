@@ -1,0 +1,5 @@
+GSM8K test set (Cobbe et al., 2021, "Training Verifiers to Solve Math Word Problems").
+Source: https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl
+Downloaded: 2026-11-20. Full file: 1319 problems, sha256 3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14
+gsm8k-test-first100.jsonl = the first 100 lines of that file, unmodified and in order (no selection).
+Licence: MIT, Copyright (c) 2021 OpenAI (see GSM8K-LICENSE).

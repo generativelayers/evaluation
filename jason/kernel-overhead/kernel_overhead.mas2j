@@ -1,5 +1,0 @@
-MAS kernel_overhead {
-    agents:
-        main;
-    aslSourcePath: "src/main/asl";
-}

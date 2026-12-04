@@ -1,0 +1,115 @@
+{
+  "benchmark": "towerworld",
+  "version": "1.0",
+  "description": "Standardised Towerworld (Blocks World) planning tasks for evaluating action-sequence validation and execution in ASTRA.",
+  "tasks": [
+    {
+      "id": "tw-flat-01",
+      "category": "3-block-flat",
+      "blocks": ["a", "b", "c"],
+      "initial_on": {"a": "table", "b": "table", "c": "table"},
+      "initial_holding": null,
+      "target_tower": ["a", "b", "c"],
+      "notes": "Build a(table) -> b(a) -> c(b) from flat table"
+    },
+    {
+      "id": "tw-flat-02",
+      "category": "3-block-flat",
+      "blocks": ["a", "b", "c"],
+      "initial_on": {"a": "table", "b": "table", "c": "table"},
+      "initial_holding": null,
+      "target_tower": ["c", "b", "a"],
+      "notes": "Reverse tower c(table) -> b(c) -> a(b)"
+    },
+    {
+      "id": "tw-flat-03",
+      "category": "3-block-flat",
+      "blocks": ["a", "b", "c"],
+      "initial_on": {"a": "table", "b": "table", "c": "table"},
+      "initial_holding": null,
+      "target_tower": ["b", "c", "a"],
+      "notes": "Mixed order b(table) -> c(b) -> a(c)"
+    },
+    {
+      "id": "tw-unstack-01",
+      "category": "3-block-unstack",
+      "blocks": ["a", "b", "c"],
+      "initial_on": {"c": "a", "a": "table", "b": "table"},
+      "initial_holding": null,
+      "target_tower": ["a", "b", "c"],
+      "notes": "Classic Sussman-like conflict: c blocks a"
+    },
+    {
+      "id": "tw-unstack-02",
+      "category": "3-block-unstack",
+      "blocks": ["a", "b", "c"],
+      "initial_on": {"a": "b", "b": "c", "c": "table"},
+      "initial_holding": null,
+      "target_tower": ["a", "b", "c"],
+      "notes": "Full inversion of stacked 3-block tower"
+    },
+    {
+      "id": "tw-unstack-03",
+      "category": "3-block-unstack",
+      "blocks": ["a", "b", "c"],
+      "initial_on": {"b": "a", "a": "table", "c": "table"},
+      "initial_holding": null,
+      "target_tower": ["a", "c", "b"],
+      "notes": "Must unstack b before placing c on a"
+    },
+    {
+      "id": "tw-holding-01",
+      "category": "3-block-holding",
+      "blocks": ["a", "b", "c"],
+      "initial_on": {"a": "table", "b": "table"},
+      "initial_holding": "c",
+      "target_tower": ["a", "b", "c"],
+      "notes": "Gripper already holding c (pickup without putdown is illegal)"
+    },
+    {
+      "id": "tw-holding-02",
+      "category": "3-block-holding",
+      "blocks": ["a", "b", "c"],
+      "initial_on": {"b": "table", "c": "table"},
+      "initial_holding": "a",
+      "target_tower": ["a", "b", "c"],
+      "notes": "Gripper holding base block a"
+    },
+    {
+      "id": "tw-4blk-01",
+      "category": "4-block",
+      "blocks": ["a", "b", "c", "d"],
+      "initial_on": {"a": "table", "b": "table", "c": "table", "d": "table"},
+      "initial_holding": null,
+      "target_tower": ["a", "b", "c", "d"],
+      "notes": "4-block tower from flat table"
+    },
+    {
+      "id": "tw-4blk-02",
+      "category": "4-block",
+      "blocks": ["a", "b", "c", "d"],
+      "initial_on": {"d": "a", "a": "table", "c": "b", "b": "table"},
+      "initial_holding": null,
+      "target_tower": ["a", "b", "c", "d"],
+      "notes": "Two 2-stacks needing unstacking"
+    },
+    {
+      "id": "tw-4blk-03",
+      "category": "4-block",
+      "blocks": ["a", "b", "c", "d"],
+      "initial_on": {"b": "a", "c": "b", "d": "c", "a": "table"},
+      "initial_holding": null,
+      "target_tower": ["d", "c", "b", "a"],
+      "notes": "Full 4-block tower inversion"
+    },
+    {
+      "id": "tw-4blk-04",
+      "category": "4-block",
+      "blocks": ["a", "b", "c", "d"],
+      "initial_on": {"a": "d", "d": "table", "b": "table", "c": "table"},
+      "initial_holding": null,
+      "target_tower": ["d", "c", "b"],
+      "notes": "3-block target tower with distractor block a on d"
+    }
+  ]
+}

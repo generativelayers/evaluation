@@ -1,0 +1,111 @@
+import com.fasterxml.jackson.databind.JsonNode;
+
+/**
+ * GL Strategy A for Towerworld: Pattern 2 (Content Inspection) + Pattern 6
+ * (Belief Consistency & Precondition Simulation) before any EIS world execution.
+ */
+agent Main {
+    module Console C;
+    module EIS ei;
+    module Prelude P;
+    module mams.JSONConverter converter;
+    module System S;
+    module gl.astra.GL gl;
+    module TowerPlanHelper tph;
+
+    types tower {
+        formula block(string);
+        formula target(list);
+        formula on(string, string);
+        formula holding(string);
+        formula binding(string);
+    }
+
+    inference on(string X, string Y) :- ei.on(X, Y);
+    inference holding(string X) :- ei.holding(X);
+
+    rule +!main(list args) {
+        string model = tph.modelName("gpt-4o-mini");
+        string cfg = tph.bindConfig("temperature=0.0");
+        string bid = gl.bind("main", "openai", model, cfg);
+        +binding(bid);
+
+        ei.launch("hw", "dependency/tower-1.4.0.jar");
+        ei.init();
+        ei.start();
+        ei.link("gripper");
+    }
+
+    rule +$ei.event(block(string blk)) : blk == tph.triggerBlock() {
+        +target(tph.targetList());
+    }
+
+    rule +target(list L) {
+        !tower(L);
+        S.exit();
+    }
+
+    rule +!tower(list L) : binding(string bid) {
+        string stateFacts = "";
+        string stateDesc = "";
+
+        foreach(on(string A, string B)) {
+            stateFacts = stateFacts + "on:" + tph.lower(A) + ":" + tph.lower(B) + ";";
+            stateDesc = stateDesc + "block " + tph.lower(A) + " is on top of " + tph.lower(B) + ". ";
+        }
+        foreach(holding(string H)) {
+            stateFacts = stateFacts + "holding:" + tph.lower(H) + ";";
+            stateDesc = stateDesc + "the gripper is holding " + tph.lower(H) + ". ";
+        }
+
+        string tgtCsv = tph.targetCsv();
+        string tgtPrompt = tph.targetPromptText(tgtCsv);
+        string prompt = "I am a block-tower planning agent. "
+            + "A block tower sits bottom-up (first block on table, next on previous). "
+            + "Current state of blocks: " + stateDesc + " "
+            + "Available actions: "
+            + "{\"action\":\"pickup\",\"args\":[\"X\"]} (only when gripper is empty and nothing is on top of X), "
+            + "{\"action\":\"putdown\",\"args\":[\"A\",\"B\"]} (only when holding A; B is a clear block or \"table\"). "
+            + "Produce a valid JSON object {\"actions\": [...]} achieving target tower " + tgtPrompt + " with an empty gripper.";
+
+        string rid = gl.call(bid, "plan_tower", "planner.decompose", "DECOMPOSE_GOAL", prompt, "actions", "");
+        string cid = gl.candidate(rid);
+        string decision = gl.decide(cid);
+
+        if (decision == "ADMISSIBLE") {
+            string actionsJson = tph.extractActionsJson(gl.get(cid, "__response_body"), gl.get(cid, "actions"));
+            string verdict = tph.validatePlan(actionsJson, stateFacts, tgtCsv);
+
+            if (verdict == "OK") {
+                gl.accept(cid, "Pattern 2+6 symbolic plan validation passed");
+                JsonNode node = converter.parse(actionsJson);
+                int i = 0;
+                while (i < converter.length(node, "/")) {
+                    C.println("action: " + converter.getNode(node, "/[" + i + "]"));
+                    !do(converter.getNode(node, "/[" + i + "]"));
+                    i = i + 1;
+                }
+            } else {
+                gl.reject(cid, verdict);
+                C.println("GL_REJECTED: " + verdict);
+            }
+        } else {
+            string err = "Schema/admissibility failure: " + decision;
+            gl.reject(cid, err);
+            C.println("GL_REJECTED: " + err);
+        }
+    }
+
+    rule +!do(JsonNode node) : converter.compare(node, "action", "pickup") {
+        string blk = tph.lower(converter.valueAsString(node, "args/[0]"));
+        ei.pickup(blk);
+        wait(holding(blk));
+    }
+
+    rule +!do(JsonNode node) : converter.compare(node, "action", "putdown") {
+        string X = tph.lower(converter.valueAsString(node, "args/[0]"));
+        string Y = tph.lower(converter.valueAsString(node, "args/[1]"));
+        ei.putdown(X, Y);
+        wait(on(X, Y));
+    }
+}

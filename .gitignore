@@ -1,4 +1,8 @@
 target/
-.idea/
-*.iml
-.vscode/
+dependency/
+.cache/
+*.key
+.env
+__pycache__/
+*.pyc
+.DS_Store

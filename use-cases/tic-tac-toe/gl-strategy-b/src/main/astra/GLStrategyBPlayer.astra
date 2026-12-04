@@ -1,0 +1,160 @@
+import com.fasterxml.jackson.databind.JsonNode;
+
+/**
+ * GL Strategy B: Pattern 8 (Iterative Refinement: Draft -> Check -> Revise)
+ * combined with Pattern 2+6 symbolic legality/belief verification.
+ * Any rejected draft triggers targeted feedback into a revision call, and only
+ * the verified final candidate is accepted with gl.accept() and executed.
+ */
+agent GLStrategyBPlayer extends AbstractPlayer {
+    module gl.astra.GL gl;
+    module GLHelper glh;
+    module Console C;
+
+    types gl_strategy_b {
+        formula binding(string);
+        formula known_coord(int);
+        formula revise_move(string, JsonNode, string, string, int, int);
+    }
+
+    initial known_coord(0), known_coord(1), known_coord(2);
+
+    rule +!initializeLLM() {
+        string model = glh.modelName("gpt-4o-mini");
+        string cfg = glh.bindConfig("temperature=0.0");
+        string bid = gl.bind("p2", "openai", model, cfg);
+        +binding(bid);
+        C.println("GL_BOUND: Strategy B (Pattern 8 + 2+6) model=" + model);
+    }
+
+    rule +?location(int row, int column)
+            : token(string token) & board(JsonNode board) & binding(string bid) {
+        boolean hasFree = false;
+        int bi = 0;
+        while (bi < 3 & ~hasFree) {
+            int bj = 0;
+            while (bj < 3 & ~hasFree) {
+                if (location(bi, bj, "")) {
+                    hasFree = true;
+                }
+                bj++;
+            }
+            bi++;
+        }
+
+        if (~hasFree) {
+            row = -1;
+            column = -1;
+        } else {
+            string boardJson = builder.toJsonString(board);
+            string draftPrompt = "I am playing Tic-Tac-Toe as player '" + token + "'. "
+                + "Current 3x3 board JSON (empty cells are \"\"): " + boardJson + ". "
+                + "Choose the best legal empty cell (row 0..2, col 0..2) to win or block the opponent. "
+                + "Return JSON with integer fields row and col.";
+
+            string draftRid = gl.call(bid, "draft_move", "tool.propose", "PROPOSE_ACTION", draftPrompt, "row,col", "");
+            string draftCid = gl.candidate(draftRid);
+            string draftDec = gl.decide(draftCid);
+
+            if (draftDec == "ADMISSIBLE") {
+                int dr = glh.parseCoord(gl.get(draftCid, "row"));
+                int dc = glh.parseCoord(gl.get(draftCid, "col"));
+
+                if (known_coord(dr) & known_coord(dc)) {
+                    if (location(dr, dc, "")) {
+                        // Stage 2: Tactical review (Pattern 8 check)
+                        string checkPrompt = "Review proposed move (" + dr + "," + dc + ") for player '" + token + "' on board "
+                            + boardJson + ". "
+                            + "Is there any immediate winning move for '" + token + "' or immediate opponent threat that (" + dr + "," + dc + ") misses? "
+                            + "Return JSON with fields verdict (APPROVE or REJECT) and reason.";
+                        string chkRid = gl.call(bid, "check_move", "reflect.critique", "CRITIQUE", checkPrompt, "verdict,reason", "");
+                        string chkCid = gl.candidate(chkRid);
+                        string chkDec = gl.decide(chkCid);
+                        string verdict = glh.upperTrim(gl.get(chkCid, "verdict"));
+
+                        if (chkDec == "ADMISSIBLE" & verdict == "APPROVE") {
+                            gl.accept(chkCid, "critique approved");
+                            gl.accept(draftCid, "draft passed symbolic and critique verification");
+                            row = dr;
+                            column = dc;
+                        } else {
+                            string chkReason = gl.get(chkCid, "reason");
+                            string fb = "Draft move (" + dr + "," + dc + ") rejected in tactical check (" + verdict + "): " + chkReason;
+                            gl.reject(draftCid, fb);
+                            if (chkDec == "ADMISSIBLE") {
+                                gl.accept(chkCid, "critique feedback recorded");
+                            } else {
+                                gl.reject(chkCid, "invalid critique schema");
+                            }
+                            ?revise_move(bid, board, token, fb, int rr, int cc);
+                            row = rr;
+                            column = cc;
+                        }
+                    } else {
+                        string fb = "Draft move (" + dr + "," + dc + ") violates board state: cell is already occupied";
+                        gl.reject(draftCid, fb);
+                        ?revise_move(bid, board, token, fb, int rr, int cc);
+                        row = rr;
+                        column = cc;
+                    }
+                } else {
+                    string fb = "Draft coordinates (" + dr + "," + dc + ") out of bounds (must be 0..2)";
+                    gl.reject(draftCid, fb);
+                    ?revise_move(bid, board, token, fb, int rr, int cc);
+                    row = rr;
+                    column = cc;
+                }
+            } else {
+                string fb = "Draft schema/admissibility failure: " + draftDec;
+                gl.reject(draftCid, fb);
+                ?revise_move(bid, board, token, fb, int rr, int cc);
+                row = rr;
+                column = cc;
+            }
+        }
+    }
+
+    rule +?revise_move(string bid, JsonNode board, string token, string feedback, int row, int column) {
+        string boardJson = builder.toJsonString(board);
+        string revisePrompt = "I am playing Tic-Tac-Toe as player '" + token + "'. "
+            + "Current 3x3 board JSON (empty cells are \"\"): " + boardJson + ". "
+            + "Previous candidate failed validation: " + feedback + ". "
+            + "Provide a corrected legal move on an EMPTY cell \"\" (row 0..2, col 0..2), prioritizing immediate wins or blocks. "
+            + "Return JSON with integer fields row and col.";
+
+        string finalRid = gl.call(bid, "revise_move", "tool.propose", "PROPOSE_ACTION", revisePrompt, "row,col", "");
+        string finalCid = gl.candidate(finalRid);
+        string finalDec = gl.decide(finalCid);
+
+        if (finalDec == "ADMISSIBLE") {
+            int fr = glh.parseCoord(gl.get(finalCid, "row"));
+            int fc = glh.parseCoord(gl.get(finalCid, "col"));
+
+            if (known_coord(fr) & known_coord(fc)) {
+                if (location(fr, fc, "")) {
+                    gl.accept(finalCid, "Pattern 8 final refined legal move accepted");
+                    row = fr;
+                    column = fc;
+                } else {
+                    string err = "Final revised move (" + fr + "," + fc + ") still occupied";
+                    gl.reject(finalCid, err);
+                    C.println("GL_REJECTED: " + err);
+                    row = -2;
+                    column = -2;
+                }
+            } else {
+                string err = "Final revised coordinates (" + fr + "," + fc + ") out of bounds";
+                gl.reject(finalCid, err);
+                C.println("GL_REJECTED: " + err);
+                row = -2;
+                column = -2;
+            }
+        } else {
+            string err = "Final revision schema/admissibility failure: " + finalDec;
+            gl.reject(finalCid, err);
+            C.println("GL_REJECTED: " + err);
+            row = -2;
+            column = -2;
+        }
+    }
+}

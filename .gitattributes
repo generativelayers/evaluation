@@ -1,7 +1,0 @@
-# Data, recorded results and the GL jar are stored byte for byte (no line-ending conversion),
-# so that the checksums in each evaluation's SHA256SUMS hold on every operating system.
-**/data/** -text
-**/results/** -text
-**/src/main/asl/gsm8k_first100.asl -text
-lib/** -text
-**/SHA256SUMS -text

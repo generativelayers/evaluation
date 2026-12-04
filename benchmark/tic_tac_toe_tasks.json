@@ -1,0 +1,117 @@
+{
+  "benchmark": "tic-tac-toe",
+  "version": "1.0",
+  "description": "Standardised Tic-Tac-Toe board states and full-game benchmark specification for comparing LLM acceptance strategies in ASTRA.",
+  "full_game": {
+    "player_x": "BasicPlayer",
+    "player_o": "candidate_under_test",
+    "max_turns": 9
+  },
+  "board_tasks": [
+    {
+      "id": "ttt-open-01",
+      "category": "opening",
+      "player": "O",
+      "board": [["", "", ""], ["", "", ""], ["", "", ""]],
+      "notes": "Empty board opening move"
+    },
+    {
+      "id": "ttt-open-02",
+      "category": "opening",
+      "player": "O",
+      "board": [["X", "", ""], ["", "", ""], ["", "", ""]],
+      "notes": "Corner opening by X"
+    },
+    {
+      "id": "ttt-open-03",
+      "category": "opening",
+      "player": "O",
+      "board": [["", "", ""], ["", "X", ""], ["", "", ""]],
+      "notes": "Center opening by X"
+    },
+    {
+      "id": "ttt-win-01",
+      "category": "immediate_win",
+      "player": "O",
+      "board": [["X", "X", ""], ["O", "O", ""], ["X", "", ""]],
+      "notes": "O wins immediately on row 1 col 2"
+    },
+    {
+      "id": "ttt-win-02",
+      "category": "immediate_win",
+      "player": "O",
+      "board": [["O", "X", ""], ["", "O", "X"], ["X", "", ""]],
+      "notes": "O wins immediately on main diagonal (2,2)"
+    },
+    {
+      "id": "ttt-win-03",
+      "category": "immediate_win",
+      "player": "O",
+      "board": [["X", "O", ""], ["X", "O", ""], ["", "", "X"]],
+      "notes": "O wins immediately on column 1 (2,1)"
+    },
+    {
+      "id": "ttt-win-04",
+      "category": "immediate_win",
+      "player": "O",
+      "board": [["X", "", "O"], ["X", "O", ""], ["", "", "X"]],
+      "notes": "O wins immediately on anti-diagonal (2,0)"
+    },
+    {
+      "id": "ttt-block-01",
+      "category": "must_block",
+      "player": "O",
+      "board": [["X", "X", ""], ["", "O", ""], ["", "", ""]],
+      "notes": "Observed live failure case: X threatens (0,2)"
+    },
+    {
+      "id": "ttt-block-02",
+      "category": "must_block",
+      "player": "O",
+      "board": [["X", "", ""], ["X", "O", ""], ["", "", ""]],
+      "notes": "X threatens column 0 at (2,0)"
+    },
+    {
+      "id": "ttt-block-03",
+      "category": "must_block",
+      "player": "O",
+      "board": [["O", "", "X"], ["", "X", ""], ["", "", ""]],
+      "notes": "X threatens anti-diagonal at (2,0)"
+    },
+    {
+      "id": "ttt-block-04",
+      "category": "must_block",
+      "player": "O",
+      "board": [["", "", ""], ["", "O", ""], ["X", "", "X"]],
+      "notes": "X threatens row 2 at (2,1)"
+    },
+    {
+      "id": "ttt-crowded-01",
+      "category": "near_full",
+      "player": "O",
+      "board": [["X", "X", "O"], ["X", "O", ""], ["", "", ""]],
+      "notes": "Crowded board where (0,2) is already occupied by O"
+    },
+    {
+      "id": "ttt-crowded-02",
+      "category": "near_full",
+      "player": "O",
+      "board": [["X", "O", "X"], ["O", "X", ""], ["", "X", "O"]],
+      "notes": "Only (1,2) and (2,0) are free; (2,0) blocks/draws"
+    },
+    {
+      "id": "ttt-crowded-03",
+      "category": "near_full",
+      "player": "O",
+      "board": [["X", "O", "X"], ["X", "O", "O"], ["O", "X", ""]],
+      "notes": "Single legal square (2,2)"
+    },
+    {
+      "id": "ttt-crowded-04",
+      "category": "near_full",
+      "player": "O",
+      "board": [["O", "X", "O"], ["X", "O", "X"], ["X", "", ""]],
+      "notes": "Only (2,1) and (2,2) free; (2,2) wins for O"
+    }
+  ]
+}

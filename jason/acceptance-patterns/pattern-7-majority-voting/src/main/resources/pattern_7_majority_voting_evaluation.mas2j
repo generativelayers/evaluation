@@ -1,6 +1,0 @@
-MAS pattern_7_majority_voting_evaluation {
-    agents:
-        direct_adoption;
-        majority_voting;
-    aslSourcePath: "src/main/asl";
-}

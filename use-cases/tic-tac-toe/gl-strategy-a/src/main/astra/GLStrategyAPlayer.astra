@@ -1,0 +1,90 @@
+import com.fasterxml.jackson.databind.JsonNode;
+
+/**
+ * GL Strategy A: Pattern 2 (Content Inspection) + Pattern 6 (Belief Consistency).
+ * Validates schema admissibility via gl.decide(), inspects coordinates against
+ * static domain bounds (0..2), and checks consistency with current board beliefs
+ * (target cell must be empty) before calling gl.accept() and acting.
+ */
+agent GLStrategyAPlayer extends AbstractPlayer {
+    module gl.astra.GL gl;
+    module GLHelper glh;
+    module Console C;
+
+    types gl_strategy_a {
+        formula binding(string);
+        formula known_coord(int);
+    }
+
+    initial known_coord(0), known_coord(1), known_coord(2);
+
+    rule +!initializeLLM() {
+        string model = glh.modelName("gpt-4o-mini");
+        string cfg = glh.bindConfig("temperature=0.0");
+        string bid = gl.bind("p2", "openai", model, cfg);
+        +binding(bid);
+        C.println("GL_BOUND: Strategy A (Pattern 2+6) model=" + model);
+    }
+
+    rule +?location(int row, int column)
+            : token(string token) & board(JsonNode board) & binding(string bid) {
+        boolean hasFree = false;
+        int bi = 0;
+        while (bi < 3 & ~hasFree) {
+            int bj = 0;
+            while (bj < 3 & ~hasFree) {
+                if (location(bi, bj, "")) {
+                    hasFree = true;
+                }
+                bj++;
+            }
+            bi++;
+        }
+
+        if (~hasFree) {
+            row = -1;
+            column = -1;
+        } else {
+            string boardJson = builder.toJsonString(board);
+            string prompt = "I am playing Tic-Tac-Toe as player '" + token + "'. "
+                + "Current 3x3 board JSON (empty cells are \"\"): " + boardJson + ". "
+                + "Choose the best legal empty cell (row 0..2, col 0..2) to win or block the opponent. "
+                + "Return JSON with integer fields row and col.";
+
+            string rid = gl.call(bid, "choose_move", "tool.propose", "PROPOSE_ACTION", prompt, "row,col", "");
+            string cid = gl.candidate(rid);
+            string decision = gl.decide(cid);
+
+            if (decision == "ADMISSIBLE") {
+                int r = glh.parseCoord(gl.get(cid, "row"));
+                int c = glh.parseCoord(gl.get(cid, "col"));
+
+                if (known_coord(r) & known_coord(c)) {
+                    if (location(r, c, "")) {
+                        gl.accept(cid, "Pattern 2+6 passed: valid coordinates in empty cell");
+                        row = r;
+                        column = c;
+                    } else {
+                        string reason = "Pattern 6 belief violation: cell (" + r + "," + c + ") is already occupied";
+                        gl.reject(cid, reason);
+                        C.println("GL_REJECTED: " + reason);
+                        row = -2;
+                        column = -2;
+                    }
+                } else {
+                    string reason = "Pattern 2 domain violation: invalid or out-of-bounds coordinates (" + r + "," + c + ")";
+                    gl.reject(cid, reason);
+                    C.println("GL_REJECTED: " + reason);
+                    row = -2;
+                    column = -2;
+                }
+            } else {
+                string reason = "Schema/admissibility failure: " + decision + " (" + gl.result(rid) + ")";
+                gl.reject(cid, reason);
+                C.println("GL_REJECTED: " + reason);
+                row = -2;
+                column = -2;
+            }
+        }
+    }
+}

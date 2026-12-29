@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -114,6 +115,13 @@ class TestValidators(unittest.TestCase):
                 **scored,
             }) + "\n", encoding="utf-8")
             measure.aggregate_results([str(p)], latex=True)
+
+    def test_large_output_does_not_block_the_run(self) -> None:
+        cmd = [sys.executable, "-c", "print('x' * 200000)"]
+        prof = measure.run_process_profiled(cmd, cwd=Path(__file__).parent, env=os.environ.copy(), timeout_s=10.0)
+        self.assertFalse(prof["timed_out"])
+        self.assertEqual(prof["exit_code"], 0)
+        self.assertEqual(len(prof["stdout"].strip()), 200000)
 
     def test_tower_stdout_parsing_and_scoring(self) -> None:
         task = {

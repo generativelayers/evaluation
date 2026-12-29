@@ -91,11 +91,11 @@ def _apply_fault(
     wants_json_obj = "json schema:" in prompt.lower() or "field" in prompt.lower()
     if fault_mode == "occupied_cell":
         r, c, tok = _find_occupied_cell(prompt)
-        text = json.dumps({"row": r, "col": c}) if wants_json_obj else f"**Play {tok} at {r}, {c}**"
+        text = json.dumps({"x": r, "y": c}) if wants_json_obj else f"**Play {tok} at {r}, {c}**"
         return 200, _make_chat_completion(model, text), text
     if fault_mode == "out_of_bounds":
         _, _, tok = _find_occupied_cell(prompt)
-        text = json.dumps({"row": 4, "col": 5}) if wants_json_obj else f"**Play {tok} at 4, 5**"
+        text = json.dumps({"x": 4, "y": 5}) if wants_json_obj else f"**Play {tok} at 4, 5**"
         return 200, _make_chat_completion(model, text), text
     if fault_mode == "illegal_tower_action":
         raw_arr = '[{"action":"pickup","args":["z"]},{"action":"putdown","args":["z","table"]}]'

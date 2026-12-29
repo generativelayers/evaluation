@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -110,16 +111,16 @@ def run_process_profiled(
     timeout_s: float = 45.0,
 ) -> dict[str, Any]:
     """Run a subprocess, sampling wall-clock duration and peak RSS memory (MB)."""
+    # Files, not pipes: a pipe that is read only after the run blocks the agents once it is full
+    out_file = tempfile.TemporaryFile()
+    err_file = tempfile.TemporaryFile()
     t0 = time.perf_counter()
     proc = subprocess.Popen(
         cmd,
         cwd=str(cwd),
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
+        stdout=out_file,
+        stderr=err_file,
     )
 
     peak_rss = 0
@@ -152,8 +153,14 @@ def run_process_profiled(
             break
         time.sleep(0.05)
 
-    stdout, stderr = proc.communicate()
+    proc.wait()
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    texts = []
+    for fh in (out_file, err_file):
+        with fh:
+            fh.seek(0)
+            texts.append(fh.read().decode("utf-8", errors="replace").replace("\r\n", "\n"))
+    stdout, stderr = texts
     return {
         "exit_code": proc.returncode,
         "timed_out": timed_out,

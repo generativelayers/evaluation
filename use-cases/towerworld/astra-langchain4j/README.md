@@ -1,5 +1,12 @@
 # towerworld
 
+## Changes to the original
+
+This is a copy of <https://gitlab.com/astra-language/examples/llm-examples/towerworld>. These are the only changes to the code:
+
+1. **Support for Groq.** [Main](src/main/astra/Main.astra) uses the added module [Groq](src/main/java/Groq.java) with `openai/gpt-oss-120b`, instead of OpenAI with `gpt-4o-mini`. The key is read from the environment variable `GROQ_API_KEY`.
+2. **Plans without a code block are accepted.** The original could only read a plan written inside a ` ```json ` block, which the prompt does not ask for. `Main` now also reads a plan sent as plain JSON.
+
 
 
 ## Getting started

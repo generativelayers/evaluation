@@ -8,22 +8,22 @@ Comparative evaluation workspace for **Generative Layers (GL)** (`generative-lay
 evaluation/
 ├── use-cases/
 │   ├── tic-tac-toe/
-│   │   ├── astra-langchain4j/    # The unmodified original, without GL
+│   │   ├── astra-langchain4j/    # The original with Groq support, without GL
 │   │   └── gl/                   # The same player with GL
 │   └── towerworld/
-│       ├── astra-langchain4j/    # The unmodified original, without GL
+│       ├── astra-langchain4j/    # The original with Groq support, without GL
 │       └── gl/                   # The same agent with GL
 ├── benchmark/                    # Shared benchmark task sets, initial states, and ground-truth/validity specs
-├── tools/                        # Shared Python runner, validator, fault-injection, analysis, and reporting scripts
-├── results/                      # Raw execution logs, metrics, and aggregated comparison tables
-├── formal-verification/          # Formal semantics / lifecycle verification artifacts
+├── tools/                        # The comparison script and the rules that judge the answers
+├── results/                      # The LLM answers of each run
+├── LICENSE
 └── README.md
 ```
 
 ## Baselines
 
-- **Tic-Tac-Toe (`use-cases/tic-tac-toe/astra-langchain4j/`)**: Imported unmodified from `https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe` (`main` branch). Contains the Spring Boot board server (`server/`), basic agents (`agents/`), single-LLM example (`llm-agents/`), and multi-strategy LLM players (`2llms/`), defaulting to `DefensiveOpenAIPlayer` on `gpt-4o-mini` (reading `use-cases/tic-tac-toe/astra-langchain4j/api.key`).
-- **Towerworld (`use-cases/towerworld/astra-langchain4j/`)**: Imported unmodified from `https://gitlab.com/astra-language/examples/llm-examples/towerworld` (`main` branch). Uses ASTRA + EIS (`eishub:tower:1.4.0`) with `OpenAIAgent` (`gpt-4o-mini` at `temperature(0.0)`, reading `use-cases/towerworld/astra-langchain4j/api.key`), `BelRAG`, and `CompositeTemplate` action-sequence generation.
+- **Tic-Tac-Toe (`use-cases/tic-tac-toe/astra-langchain4j/`)**: Imported from `https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe` (`main` branch). Contains the Spring Boot board server (`server/`), basic agents (`agents/`), single-LLM example (`llm-agents/`), and multi-strategy LLM players (`2llms/`), defaulting to `DefensiveOpenAIPlayer`. Small changes were made to this copy: see [Changes to the original](use-cases/tic-tac-toe/astra-langchain4j/README.md#changes-to-the-original).
+- **Towerworld (`use-cases/towerworld/astra-langchain4j/`)**: Imported from `https://gitlab.com/astra-language/examples/llm-examples/towerworld` (`main` branch). Uses ASTRA + EIS (`eishub:tower:1.4.0`) with `BelRAG`, and `CompositeTemplate` action-sequence generation. Small changes were made to this copy: see [Changes to the original](use-cases/towerworld/astra-langchain4j/README.md#changes-to-the-original).
 
 ## GL Versions
 
@@ -38,17 +38,15 @@ Each `gl/` folder is the original with GL added. It asks the LLM the same questi
   - [benchmark/tic_tac_toe_tasks.json](benchmark/tic_tac_toe_tasks.json): 15 categorised board states (`opening`, `immediate_win`, `must_block`, `near_full`) plus full-game specification (`BasicPlayer` `X` vs. candidate `O`).
   - [benchmark/towerworld_tasks.json](benchmark/towerworld_tasks.json): 12 blocks-world tasks (`3-block-flat`, `3-block-unstack`, `3-block-holding`, `4-block`).
 - **Tools (`tools/`)**:
-  - `tools/proxy.py`: OpenAI-compatible `aiohttp` pass-through logger, replay server, and optional fault injector (`http_429`, `http_500`, `malformed_json`, `raw_no_fence`, `occupied_cell`, `out_of_bounds`, `illegal_tower_action`, `timeout`, plus `--wrap-json-fence`). Used for GL runs and replay/fault tests.
   - `tools/validators.py`: Independent domain rule checkers for Tic-Tac-Toe moves/tactics and Towerworld blocks-world preconditions/goals.
   - `tools/TowerHarness.java`: External Swing/EIS launcher for Towerworld that clicks `New Block` headlessly, detects intention completion/failure, and prints `[EVAL_FINAL_STATE]`.
-  - `tools/measure.py`: `run-ttt` and `run-tower` runners (supports both `--no-proxy` stdout scoring for unmodified `astra-langchain4j` baselines and proxy-backed GL runs), wall-clock & `psutil` peak RSS profiler, JSONL logger, and Markdown/LaTeX table aggregator.
-  - `tools/compare.py`: Runs the original and the GL version side by side on the same tasks. Each version asks the LLM itself. Prints one table: which answers were played and which were rejected. `tools/redirect/` only sends the original's LLM calls to this script; the original's own files are not changed.
+  - `tools/compare.py`: Runs the original and the GL version side by side on the same tasks. Each version asks the LLM itself. Prints one table: which answers were played and which were rejected, and a second one with the time (without the LLM) and peak memory of each version. Needs Python with `requests` and `psutil`. The key is read from `GROQ_API_KEY`.
   - `tools/test_tools.py`: Unit tests (`python -m unittest discover -s tools -p "test_*.py" -v`).
 
 ### Quick Commands
 
 ```powershell
-# Verify measurement tools
+# Test the rules
 python -m unittest discover -s tools -p "test_*.py" -v
 
 # Run each original and its GL version side by side on the same tasks. Each asks the LLM itself.
@@ -57,10 +55,30 @@ python tools/compare.py ttt --runs 5
 python tools/compare.py tower --runs 5
 ```
 
+## First Results
+
+**These are not final results.** Each task was run only once, on 29 December 2026, with `openai/gpt-oss-120b` on Groq. Each version asked the LLM itself, so the two versions did not get the same answers.
+
+| Game | Version | Good answers | Wrong answers | Wrong answers acted on |
+|---|---|---:|---:|---:|
+| Tic-Tac-Toe (15 boards) | original | 14 | 1 | 1 |
+| Tic-Tac-Toe (15 boards) | with GL | 14 | 1 | 0 |
+| Towerworld (1 task) | original | 0 | 1 | 1 |
+| Towerworld (1 task) | with GL | 1 | 0 | 0 |
+
+The wrong answers were a missed win (original) and a missed block (with GL) in Tic-Tac-Toe, and an impossible plan (original) in Towerworld. The reviewer of the GL version checks for missed blocks, but not for missed wins.
+
+To show the tables again from the stored answers, without an API key, run the two commands above without `--runs`.
+
 ## Status
 
-- [x] Directory structure (`use-cases/`, `benchmark/`, `tools/`, `results/`, `formal-verification/`)
-- [x] Unmodified `astra-langchain4j` originals and one GL version of each (`gpt-4o-mini`)
+- [x] Directory structure (`use-cases/`, `benchmark/`, `tools/`, `results/`)
+- [x] `astra-langchain4j` originals with Groq support, and one GL version of each
 - [x] Shared benchmark specifications (`benchmark/`)
 - [x] Evaluation & analysis scripts (`tools/`)
-- [ ] Experimental runs (`$n=100$`) and consolidated results (`results/`)
+- [x] First run, one per task (`results/`)
+- [ ] Repeated runs and more tasks
+
+## Licence
+
+[Apache License 2.0](LICENSE), except the two originals in `use-cases/*/astra-langchain4j/`, which are under the MIT licence of their author (see the `LICENSE` file in each folder). The files copied from them into the `gl/` folders are under the same MIT licence.

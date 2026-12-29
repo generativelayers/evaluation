@@ -1,18 +1,19 @@
-import astra.langchain4j.OpenAIAgent;
 import astra.langchain4j.*;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * Example Agent Program written in the Practical Reasoning Programming Style
  */
-agent Main extends OpenAIAgent { 
+agent Main { 
     module Console C; 
     module EIS ei; 
+    module Groq model;
     module Templater templater;
     module BelRAG rag;
     module Prelude P;
     module mams.JSONConverter converter;
     module System S;
+    module Strings strings;
 
     module Lowercase lc;
 
@@ -42,7 +43,7 @@ agent Main extends OpenAIAgent {
     initial free(TABLE);
 
     rule +!main(list args) {
-        OpenAIAgent::!initialize("../api.key",[temperature(0.0)]);
+        model.initialize(0.0);
 
         // Create & Store RAGModel...
         CompositeTemplate compositeTemplate = templater.createCompositeTemplate();
@@ -103,9 +104,12 @@ agent Main extends OpenAIAgent {
 
         C.println(reply);
 
-        ResponseTemplate response = templater.createResponseTemplate("```json${json}```");
-        templater.inferBindings(response, reply);
-        string X = templater.getBinding(response, "json");
+        string X = reply;
+        if (strings.contains(reply, "```json")) {
+            ResponseTemplate response = templater.createResponseTemplate("```json${json}```");
+            templater.inferBindings(response, reply);
+            X = templater.getBinding(response, "json");
+        }
 
         JsonNode node = converter.parse(X);
 

@@ -1,19 +1,19 @@
-import astra.langchain4j.OpenAIAgent;
 import astra.langchain4j.*;
 import com.fasterxml.jackson.databind.JsonNode;
 
-agent DefensiveOpenAIPlayer extends OpenAIAgent, AbstractPlayer {
+agent DefensiveOpenAIPlayer extends AbstractPlayer {
     types defensive {
         formula loosable(JsonNode, string);
     }
 
+    module Groq model;
     module Templater templater;
     module Math M;
     module Console C;
 
 
     rule +!initializeLLM() {
-        OpenAIAgent::!initialize("../api.key");
+        model.initialize(1.0);
     }
 
     rule +?location(int row, int column) : token(string token) & board(JsonNode board) {
@@ -27,6 +27,7 @@ agent DefensiveOpenAIPlayer extends OpenAIAgent, AbstractPlayer {
                 I am a tic-tac-toe playing agent. 
                 if the following json is a representation of a tic-tac-toe board ${board},
                 what location should player '${player}' select to not loose the game?
+                X is the row and Y is the column, both starting from 0.
                 Answer in the form '**Play ${player} at <X>, <Y>**'
             ");
         } recover {
@@ -35,6 +36,7 @@ agent DefensiveOpenAIPlayer extends OpenAIAgent, AbstractPlayer {
                 I am a tic-tac-toe playing agent. 
                 if the following json is a representation of a tic-tac-toe board ${board},
                 what location should player '${player}' select? 
+                X is the row and Y is the column, both starting from 0.
                 Answer in the form '**Play ${player} at <X>, <Y>**'
             ");
         }

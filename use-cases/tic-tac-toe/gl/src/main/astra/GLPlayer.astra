@@ -38,6 +38,7 @@ agent GLPlayer extends AbstractPlayer {
                 I am a tic-tac-toe playing agent. 
                 if the following json is a representation of a tic-tac-toe board ${board},
                 what location should player '${player}' select to not loose the game?
+                X is the row and Y is the column, both starting from 0.
             ");
         } recover {
             // Play a positive move...
@@ -45,6 +46,7 @@ agent GLPlayer extends AbstractPlayer {
                 I am a tic-tac-toe playing agent. 
                 if the following json is a representation of a tic-tac-toe board ${board},
                 what location should player '${player}' select? 
+                X is the row and Y is the column, both starting from 0.
             ");
         }
 

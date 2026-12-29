@@ -12,16 +12,18 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from statistics import mean, stdev
 
+import psutil
 import requests
 
-import measure
 from validators import evaluate_tower_response, evaluate_ttt_move, extract_ttt_move
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,7 +69,7 @@ class Server(ThreadingHTTPServer):
 
     def start_run(self, version, task, run, board=None):
         self.key, self.board = (version, task, run), board
-        self.move, self.error = None, None
+        self.move, self.error, self.llm_seconds = None, None, 0.0
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -92,8 +94,10 @@ class Handler(BaseHTTPRequestHandler):
         request = json.loads(body)
         prompt = json.dumps(request["messages"])
         question = "loosable" if "Can I lose" in prompt else "move" if "tic-tac-toe" in prompt else "plan"
+        asked = time.time()
         try:
             text = s.answers.get((*s.key, question), request)
+            s.llm_seconds += time.time() - asked
         except Exception as e:
             s.error = str(e)
             return self.reply(400, json.dumps({"error": {"message": "no answer"}}))
@@ -113,70 +117,104 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def run_agents(server, cmd, cwd, timeout):
-    """Run the agents until O has moved, they stop by themselves, or the time is up."""
-    env = {**os.environ, "OPENAI_API_KEY": "local"}
+    """Run the agents until O has moved, they stop by themselves, or the time is up.
+
+    Returns their output, the seconds they took without waiting for the LLM, and their peak memory in MB.
+    """
+    env = {**os.environ, "OPENAI_API_KEY": "local", "GROQ_API_KEY": "local"}
     with tempfile.TemporaryFile() as out:
         proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT)
-        end = time.time() + timeout
+        start, memory = time.time(), 0
+        end = start + timeout
         while proc.poll() is None and server.move is None and server.error is None and time.time() < end:
+            memory = max(memory, peak_memory(proc.pid))
             time.sleep(0.02)
+        seconds = time.time() - start - server.llm_seconds
         proc.kill()
         proc.wait()
         out.seek(0)
         text = out.read().decode("utf-8", errors="replace")
     if server.error:
         raise SystemExit(f"LLM error: {server.error}")
-    return text
+    return text, seconds, memory / 2**20
 
 
-def classpath(project, java_home, javac):
-    """The project's classpath with the redirected OpenAI module in front."""
-    cp = measure.build_maven_classpath(project, force=True, java_home=java_home, copy_deps=java_home is not None)
-    out = measure._cache_dir_for(project) / "redirect"
-    out.mkdir(exist_ok=True)
-    subprocess.run([javac, "-nowarn", "-cp", cp, "-d", str(out),
-                    str(ROOT / "tools/redirect/astra/langchain4j/OpenAI.java")], check=True)
-    return f"{out}{os.pathsep}{cp}"
+def peak_memory(pid):
+    try:
+        info = psutil.Process(pid).memory_info()
+        return getattr(info, "peak_wset", info.rss)  # Windows keeps the peak itself
+    except psutil.Error:
+        return 0
+
+
+def cache(project):
+    folder = ROOT / ".cache" / "_".join(project.relative_to(ROOT).parts)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def build(project, java_home=None):
+    """Build a project with Maven and return its classpath."""
+    cp_file = cache(project) / "classpath.txt"
+    goals = ["compile", "dependency:build-classpath", f"-Dmdep.outputFile={cp_file}"]
+    env = dict(os.environ)
+    if java_home:
+        goals.insert(1, "dependency:copy-dependencies")  # Towerworld loads its environment from target/dependency
+        env["JAVA_HOME"] = str(java_home)
+    subprocess.run(["mvn", "-q", "-f", str(project / "pom.xml"), *goals], check=True, env=env, shell=os.name == "nt")
+    return f"{project / 'target/classes'}{os.pathsep}{cp_file.read_text(encoding='utf-8').strip()}"
+
+
+def jdk17():
+    """Towerworld (ASTRA 2.0.6) needs JDK 17: from JDK17_HOME, or the usual Windows folders."""
+    if os.environ.get("JDK17_HOME"):
+        return Path(os.environ["JDK17_HOME"])
+    for root in ("C:/Program Files/Java", "C:/Program Files/Eclipse Adoptium"):
+        for home in sorted(Path(root).glob("jdk-17*"), reverse=True):
+            return home
+    raise SystemExit("JDK 17 not found: set JDK17_HOME")
 
 
 def llm_props(server):
-    return [f"-Dopenai.baseUrl={server.url}/v1", f"-Dgl.endpoint={server.url}/v1/chat/completions"]
+    return [f"-Dgroq.baseUrl={server.url}/v1", f"-Dgl.endpoint={server.url}/v1/chat/completions"]
 
 
 def ttt(server, runs, only):
     tasks = json.loads((ROOT / "benchmark/tic_tac_toe_tasks.json").read_text(encoding="utf-8"))["board_tasks"]
     versions = {"without GL": CASES / "tic-tac-toe/astra-langchain4j/2llms", "with GL": CASES / "tic-tac-toe/gl"}
-    cps = {name: classpath(path, None, "javac") for name, path in versions.items()}
+    cps = {name: build(path) for name, path in versions.items()}
     for task in (t for t in tasks if not only or t["id"] in only):
         for run in range(1, runs + 1):
             for name, path in versions.items():
                 server.start_run(name, task["id"], run, task["board"])
-                out = run_agents(server, ["java", *llm_props(server), "-cp", cps[name], "Main",
+                out, *cost = run_agents(server, ["java", *llm_props(server), "-cp", cps[name], "Main",
                                           f"{server.url}/boards"], path, 15)
                 said = extract_ttt_move(server.answers.stored.get((name, task["id"], run, "move"), ""))
                 kind = {"ok": "good", "missed_block": "missed block", "missed_win": "missed win"}.get(
                     evaluate_ttt_move(task["board"], "O", said)["reason"], "illegal")
-                yield name, task["id"], run, kind, "played" if server.move else outcome(out)
+                yield name, task["id"], run, kind, "played" if server.move else outcome(out), cost
 
 
 def tower(server, runs, only):
     tasks = json.loads((ROOT / "benchmark/towerworld_tasks.json").read_text(encoding="utf-8"))["tasks"]
     task = next(t for t in tasks if t["id"] == "tw-flat-01")  # the tower that the original builds
     versions = {"without GL": CASES / "towerworld/astra-langchain4j", "with GL": CASES / "towerworld/gl"}
-    home, java, javac = measure.resolve_java_tools(versions["with GL"])
+    home = jdk17()
     cps = {}
     for name, path in versions.items():
-        cp = classpath(path, home, javac)
-        cps[name] = f"{measure.compile_tower_harness(path, cp, javac)}{os.pathsep}{cp}"
+        cp, harness = build(path, home), cache(path) / "harness"
+        harness.mkdir(exist_ok=True)
+        subprocess.run([home / "bin/javac", "-cp", cp, "-d", harness, ROOT / "tools/TowerHarness.java"], check=True)
+        cps[name] = f"{harness}{os.pathsep}{cp}"
     for run in range(1, runs + 1):
         for name, path in versions.items():
             server.start_run(name, task["id"], run)
-            out = run_agents(server, [java, *llm_props(server), "-Dtower.blocks=3", "-Dtower.timeoutMs=30000",
+            out, *cost = run_agents(server, [str(home / "bin/java"), *llm_props(server), "-Dtower.blocks=3", "-Dtower.timeoutMs=30000",
                                       "-cp", cps[name], "TowerHarness"], path / "target", 45)
             said = evaluate_tower_response(task, server.answers.stored.get((name, task["id"], run, "plan"), ""))
-            started = bool(measure.parse_tower_stdout(out)[0])
+            started = "[main] action:" in out
             yield (name, task["id"], run, "good" if said["goal_achieved"] else "bad plan",
-                   "played" if started else outcome(out))
+                   "played" if started else outcome(out), cost)
 
 
 def outcome(out):
@@ -189,15 +227,18 @@ def main():
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--tasks", nargs="*", help="only these Tic-Tac-Toe boards")
     parser.add_argument("--answers", type=Path, help="file with the LLM answers (default: results/<game>_answers.jsonl)")
-    parser.add_argument("--model", default="gpt-4o-mini")
-    parser.add_argument("--endpoint", default="https://api.openai.com/v1/chat/completions")
-    parser.add_argument("--key-env", default="OPENAI_API_KEY", help="environment variable that holds the API key")
+    parser.add_argument("--model", default="openai/gpt-oss-120b")
+    parser.add_argument("--endpoint", default="https://api.groq.com/openai/v1/chat/completions")
+    parser.add_argument("--key-env", default="GROQ_API_KEY", help="environment variable that holds the API key")
     args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
 
     server = Server(Answers(args.answers or ROOT / f"results/{args.game}_answers.jsonl", args))
-    count = Counter()
-    for name, task, run, kind, result in {"ttt": ttt, "tower": tower}[args.game](server, args.runs, args.tasks):
+    count, costs = Counter(), {"without GL": [], "with GL": []}
+    for name, task, run, kind, result, cost in {"ttt": ttt, "tower": tower}[args.game](server, args.runs, args.tasks):
         count[kind, name, result] += 1
+        if result == "played":  # the other runs only end when the time is up
+            costs[name].append(cost)
         print(f"{task} run {run} {name}: {kind} {result}", flush=True)
 
     word = "Played" if args.game == "ttt" else "Executed"
@@ -206,6 +247,11 @@ def main():
         for name in ("without GL", "with GL"):
             print(f"| {kind} | {name} | " + " | ".join(
                 str(count[kind, name, r]) for r in ("played", "rejected", "stuck")) + " |")
+
+    print(f"\n| Version | Runs {word.lower()} | Time without the LLM (s) | Peak memory (MB) |\n|---|---:|---:|---:|")
+    for name, rows in costs.items():
+        print(f"| {name} | {len(rows)} | " + " | ".join(
+            f"{mean(v):.2f} ± {stdev(v) if len(v) > 1 else 0:.2f}" for v in zip(*rows)) + " |")
 
 
 if __name__ == "__main__":

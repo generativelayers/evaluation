@@ -50,26 +50,6 @@ def immediate_wins(board: list[list[str]], token: str) -> list[tuple[int, int]]:
     return wins
 
 
-def extract_ttt_board_from_prompt(prompt: str) -> list[list[str]] | None:
-    m = re.search(r"\[\s*\[[^\]]*\]\s*,\s*\[[^\]]*\]\s*,\s*\[[^\]]*\]\s*\]", prompt)
-    if not m:
-        return None
-    try:
-        board = json.loads(m.group(0))
-        if len(board) == 3 and all(isinstance(row, list) and len(row) == 3 for row in board):
-            return board
-    except Exception:
-        pass
-    return None
-
-
-def classify_ttt_prompt(prompt: str) -> str:
-    low = prompt.lower()
-    if "**result" in low or "can i lose" in low or "is placing" in low or "review" in low or "critique" in low:
-        return "assessment"
-    return "proposal"
-
-
 def extract_ttt_move(text: str) -> tuple[int, int] | None:
     if not text:
         return None

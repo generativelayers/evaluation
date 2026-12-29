@@ -46,7 +46,7 @@ agent Main {
     initial free(TABLE);
 
     rule +!main(list args) {
-        +binding(gl.bind("main", "openai", pc.modelName("gpt-4o-mini"), pc.bindConfig("temperature=0.0")));
+        +binding(gl.bind("main", "groq", "openai/gpt-oss-120b", pc.bindConfig("temperature=0.0")));
 
         // Create & Store RAGModel...
         CompositeTemplate compositeTemplate = templater.createCompositeTemplate();

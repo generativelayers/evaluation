@@ -23,8 +23,8 @@ agent GLPlayer extends AbstractPlayer {
     initial coord(0), coord(1), coord(2);
 
     rule +!initializeLLM() {
-        // The original sets no temperature, so the OpenAI default (1.0) applies
-        +binding(gl.bind("p2", "openai", glh.modelName("gpt-4o-mini"), glh.bindConfig("temperature=1.0")));
+        // The original sets no temperature, so the default (1.0) applies
+        +binding(gl.bind("p2", "groq", "openai/gpt-oss-120b", glh.bindConfig("temperature=1.0")));
     }
 
     rule +?location(int row, int column) : token(string token) & board(JsonNode board) & binding(string bid) {

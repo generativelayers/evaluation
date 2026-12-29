@@ -13,7 +13,6 @@ evaluation/
 │   └── towerworld/
 │       ├── astra-langchain4j/    # The original with Groq support, without GL
 │       └── gl/                   # The same agent with GL
-├── benchmark/                    # Shared benchmark task sets, initial states, and ground-truth/validity specs
 ├── tools/                        # The comparison script and the rules that judge the answers
 ├── results/                      # The LLM answers of each run
 ├── LICENSE
@@ -32,52 +31,40 @@ Each `gl/` folder is the original with GL added. It asks the LLM the same questi
 - **Tic-Tac-Toe (`use-cases/tic-tac-toe/gl/`)**: `GLPlayer` is `DefensiveOpenAIPlayer` with GL. The generated move is held as a candidate and must be an empty cell. A second agent, `Reviewer`, checks with plain rules (no LLM) whether the move misses a necessary block. `GLPlayer` records the review with `gl.judge` and plays the move only if it accepts it. `AbstractPlayer`, `BasicPlayer` and `Shared` are exact copies of the original files.
 - **Towerworld (`use-cases/towerworld/gl/`)**: the generated plan is held as a candidate. `PlanCheck` simulates it from the agent's beliefs, and the agent executes the plan only if every action is possible and it builds the tower.
 
-## Measurement Tools & Benchmarks
+## What Is Run
 
-- **Benchmarks (`benchmark/`)**:
-  - [benchmark/tic_tac_toe_tasks.json](benchmark/tic_tac_toe_tasks.json): 15 categorised board states (`opening`, `immediate_win`, `must_block`, `near_full`) plus full-game specification (`BasicPlayer` `X` vs. candidate `O`).
-  - [benchmark/towerworld_tasks.json](benchmark/towerworld_tasks.json): 12 blocks-world tasks (`3-block-flat`, `3-block-unstack`, `3-block-holding`, `4-block`).
-- **Tools (`tools/`)**:
-  - `tools/validators.py`: Independent domain rule checkers for Tic-Tac-Toe moves/tactics and Towerworld blocks-world preconditions/goals.
-  - `tools/TowerHarness.java`: External Swing/EIS launcher for Towerworld that clicks `New Block` headlessly, detects intention completion/failure, and prints `[EVAL_FINAL_STATE]`.
-  - `tools/compare.py`: Runs the original and the GL version side by side on the same tasks. Each version asks the LLM itself. Prints one table: which answers were played and which were rejected, and a second one with the time (without the LLM) and peak memory of each version. Needs Python with `requests` and `psutil`. The key is read from `GROQ_API_KEY`.
-  - `tools/test_tools.py`: Unit tests (`python -m unittest discover -s tools -p "test_*.py" -v`).
+Only what the originals do, repeated because the LLM can answer differently each time:
 
-### Quick Commands
+- **Tic-Tac-Toe**: whole games on the original game server. X is the original `BasicPlayer`, which takes the first empty cell, and O is the LLM player.
+- **Towerworld**: the original task, which is to build the tower a, b, c from three blocks on the table.
+
+Each version asks the LLM itself. There are no made-up boards, tasks or answers.
+
+A move is counted as wrong if it is not an empty cell, misses an immediate win, or misses a necessary block. A plan is counted as wrong if one of its actions is impossible or if it does not build the tower.
+
+## Tools
+
+- `tools/compare.py`: runs both versions and prints one table: right and wrong answers, which were acted on or rejected, how the games ended, time (without waiting for the LLM) and peak memory. It passes the LLM calls on to Groq and stores the answers in `results/`. Needs Python with `requests` and `psutil`, and JDK 17.
+- `tools/validators.py`: the rules that decide whether a move or a plan is wrong. They do not use an LLM.
+- `tools/TowerHarness.java`: clicks the `New Block` button of Towerworld three times, as a user would, and prints where the blocks are at the end.
+- `tools/test_tools.py`: tests of the rules.
+
+### Commands
 
 ```powershell
-# Test the rules
-python -m unittest discover -s tools -p "test_*.py" -v
+$env:GROQ_API_KEY = "..."
+python tools/compare.py ttt --runs 10
+python tools/compare.py tower --runs 10
 
-# Run each original and its GL version side by side on the same tasks. Each asks the LLM itself.
-# The answers are stored in results/, so a finished comparison can be shown again without the LLM.
-python tools/compare.py ttt --runs 5
-python tools/compare.py tower --runs 5
+# Test the rules
+python -m unittest discover -s tools -p "test_*.py"
 ```
 
-## First Results
-
-**These are not final results.** Each task was run only once, on 29 December 2026, with `openai/gpt-oss-120b` on Groq. Each version asked the LLM itself, so the two versions did not get the same answers.
-
-| Game | Version | Good answers | Wrong answers | Wrong answers acted on |
-|---|---|---:|---:|---:|
-| Tic-Tac-Toe (15 boards) | original | 14 | 1 | 1 |
-| Tic-Tac-Toe (15 boards) | with GL | 14 | 1 | 0 |
-| Towerworld (1 task) | original | 0 | 1 | 1 |
-| Towerworld (1 task) | with GL | 1 | 0 | 0 |
-
-The wrong answers were a missed win (original) and a missed block (with GL) in Tic-Tac-Toe, and an impossible plan (original) in Towerworld. The reviewer of the GL version checks for missed blocks, but not for missed wins.
-
-To show the tables again from the stored answers, without an API key, run the two commands above without `--runs`.
+Finished runs are shown again from the stored answers, without calling the LLM.
 
 ## Status
 
-- [x] Directory structure (`use-cases/`, `benchmark/`, `tools/`, `results/`)
-- [x] `astra-langchain4j` originals with Groq support, and one GL version of each
-- [x] Shared benchmark specifications (`benchmark/`)
-- [x] Evaluation & analysis scripts (`tools/`)
-- [x] First run, one per task (`results/`)
-- [ ] Repeated runs and more tasks
+The repeated runs have not been done yet, so there are no results to report. `results/` holds one trial run per version.
 
 ## Licence
 

@@ -1,43 +1,12 @@
 import astra.core.Module;
 
-/**
- * Runtime configuration and safe primitive parsing helpers for GL evaluation agents.
- * Reads optional -Dgl.endpoint / GL_ENDPOINT and -Dgl.model / GL_MODEL overrides so
- * proxy logging and fault injection work without hardcoding URLs in ASTRA programs.
- */
+/** Reads the address of the LLM service, if compare.py sets one, and the coordinates that the LLM returns. */
 public class GLHelper extends Module {
 
-    private static String propOrEnv(String prop, String envName, String fallback) {
-        String p = System.getProperty(prop);
-        if (p != null && !p.isBlank()) {
-            return p.trim();
-        }
-        String e = System.getenv(envName);
-        if (e != null && !e.isBlank()) {
-            return e.trim();
-        }
-        return fallback;
-    }
-
     @TERM
-    public String modelName(String fallback) {
-        return propOrEnv("gl.model", "GL_MODEL", fallback);
-    }
-
-    @TERM
-    public String bindConfig(String baseConfig) {
-        StringBuilder sb = new StringBuilder(baseConfig == null ? "" : baseConfig.trim());
-        String endpoint = propOrEnv("gl.endpoint", "GL_ENDPOINT", "");
-        if (!endpoint.isEmpty()) {
-            if (sb.length() > 0) sb.append(",");
-            sb.append("endpoint=").append(endpoint);
-        }
-        String temp = propOrEnv("gl.temperature", "GL_TEMPERATURE", "");
-        if (!temp.isEmpty() && !sb.toString().contains("temperature=")) {
-            if (sb.length() > 0) sb.append(",");
-            sb.append("temperature=").append(temp);
-        }
-        return sb.toString();
+    public String bindConfig(String config) {
+        String endpoint = System.getProperty("gl.endpoint", "");
+        return endpoint.isEmpty() ? config : config + ",endpoint=" + endpoint;
     }
 
     @TERM

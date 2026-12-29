@@ -9,7 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Checks a generated tower plan by simulating it, and reads the model settings used for the runs. */
+/** Checks a generated tower plan by simulating it, and reads the address of the LLM service, if compare.py sets one. */
 public class PlanCheck extends Module {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String TABLE = "table";
@@ -81,11 +81,6 @@ public class PlanCheck extends Module {
     @TERM
     public String message(CompositeTemplate template) {
         return template.toMessage(agent);
-    }
-
-    @TERM
-    public String modelName(String fallback) {
-        return System.getProperty("gl.model", fallback);
     }
 
     @TERM

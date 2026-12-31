@@ -43,7 +43,7 @@ For Gemini, the key goes in `GEMINI_API_KEY`.
 
 ## What is measured
 
-- **Tic-Tac-Toe:** good and bad answers of the LLM, bad moves that were played, games won, drawn, lost and stopped. The test compares the games with a bad move played
+- **Tic-Tac-Toe:** good and bad answers of the LLM, bad moves that were played, games won, drawn, lost and stopped. The test compares the games with a bad move played. An answer is good if its move is to an empty cell, also if the agent could not read its form
 - **Towerworld:** good and bad plans, bad plans that were carried out, towers built, and whether the check made a bad plan good or a good plan bad. The test compares the towers built
 - **Both:** LLM calls, tokens, time (also only the LLM), memory, 95% confidence intervals, and Fisher's exact test between the versions
 - **Erroneous adoption:** a bad answer was used. **False rejection:** a good answer was not used

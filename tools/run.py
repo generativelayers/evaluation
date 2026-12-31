@@ -25,7 +25,6 @@ import requests
 
 HERE = Path(__file__).resolve().parent
 CASES = HERE.parent / "use-cases"
-VERSIONS = ["astra-langchain4j", "gl", "gl-with-check"]
 MODELS = ["gpt-4o-mini", "gpt-5.4-mini", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
 
 
@@ -36,6 +35,7 @@ def main():
     parser.add_argument("--runs", type=int, default=200)
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
+    game = Ttt if args.game == "ttt" else Tower
     gemini = args.model.startswith("gemini")
     variable = "GEMINI_API_KEY" if gemini else "OPENAI_API_KEY"
     key = "test" if args.test else os.environ.get(variable, "").strip()
@@ -47,7 +47,7 @@ def main():
     lines = results.read_text(encoding="utf-8").splitlines() if results.exists() else []
     done = {(r["version"], r["run"]) for r in map(json.loads, lines) if not r["service_error"]}
     # version 1, 2, 3, then again: so a slow hour of the service hits all versions the same
-    todo = [(v, n) for n in range(1, args.runs + 1) for v in VERSIONS if (v, n) not in done]
+    todo = [(v, n) for n in range(1, args.runs + 1) for v in game.sources if (v, n) not in done]
 
     work = HERE / ".work" / f"{args.game}_{args.model}{'_test' if args.test else ''}"
     shutil.rmtree(work, ignore_errors=True)
@@ -56,8 +56,8 @@ def main():
     try:
         java, calls = start_recorder(work, args.test, started)
         env = {**os.environ, variable: key}
-        play = (Ttt if args.game == "ttt" else Tower)(work, args.model, java, calls, env, started)
-        for version in VERSIONS:
+        play = game(work, args.model, java, calls, env, started)
+        for version in game.sources:
             (play.projects[version] / ("gem.key" if gemini else "api.key")).write_text(key, encoding="utf-8")
         while todo:
             version, n = todo[0]
@@ -171,13 +171,13 @@ class Game:
 
     def __init__(self, work, model, java, calls, env, started):
         self.work, self.java, self.calls, self.env, self.started = work, java, calls, env, started
-        self.projects = {v: copy_of(self.sources[v], work / v) for v in VERSIONS}
+        self.projects = {v: copy_of(self.sources[v], work / v) for v in self.sources}
         for version, project in self.projects.items():
             if model != "gpt-4o-mini":
                 self.use(model, version, project / "src/main/astra")
         self.paths = {version: build(project) for version, project in self.projects.items()}
         self.records, self.end = work / "records.txt", work / "stop"
-        for version in VERSIONS[1:]:
+        for version in list(self.sources)[1:]:
             self.add(version, "GlRecords.java")
 
     def add(self, version, file):
@@ -199,6 +199,7 @@ class Game:
         with log.open("wb") as file:
             process = psutil.Popen(command, cwd=self.projects[version] / "target", env=self.env, stdout=file, stderr=subprocess.STDOUT)
         self.started.append(process)
+        read = lambda: [json.loads(line) for line in self.calls.read_text(encoding="utf-8").splitlines(True)[before:] if line.endswith("\n")]
         start = changed = time.time()
         old, memory, seconds, asked, hung = None, 0, None, 0, False
         while process.poll() is None:
@@ -212,11 +213,12 @@ class Game:
             except psutil.Error:
                 break
             out = log.read_text(encoding="utf-8", errors="replace")
-            events = [json.loads(line) for line in self.calls.read_text(encoding="utf-8").splitlines(True)[before:] if line.endswith("\n")]
+            events = read()
             if (out, len(events)) != old:
                 old, changed = (out, len(events)), time.time()
             limit = 180 if events and events[-1]["event"] == "question" else 75 if events and events[-1]["status"] != 200 else quiet
             if finished(out) or time.time() - changed > limit:
+                events = read()  # again: the last answer may have come after the first reading
                 seconds, asked = changed - start, time.time()  # the time until its last sign of life
                 hung = not finished(out) and bool(events) and events[-1]["event"] == "question"  # the LLM never answered
                 if not ask_to_stop:
@@ -227,7 +229,7 @@ class Game:
         if seconds is None:  # it ended by itself
             time.sleep(0.2)
             seconds = changed - start
-            events = [json.loads(line) for line in self.calls.read_text(encoding="utf-8").splitlines()[before:]]
+            events = read()
         # When we end it, the last question may be cut off: only what came before counts
         return {"seconds": round(seconds, 2), "memory_mb": round(memory / 2**20),
                 "calls": [{k: e[k] for k in ("status", "seconds", "to", "request", "response")} for e in events if e["event"] == "answer"],
@@ -239,7 +241,7 @@ class Ttt(Game):
     """Whole games on the original game server: BasicPlayer (X) against the LLM player (O)."""
 
     sources = {"astra-langchain4j": CASES / "tic-tac-toe/astra-langchain4j/2llms", "gl": CASES / "tic-tac-toe/gl",
-               "gl-with-check": CASES / "tic-tac-toe/gl-with-check"}
+               "gl-proper": CASES / "tic-tac-toe/gl-proper"}
 
     def __init__(self, *args):
         super().__init__(*args)
@@ -276,11 +278,11 @@ class Ttt(Game):
 class Tower(Game):
     """The original task: build the tower a, b, c. TowerHarness presses New Block three times and reads where the blocks are at the end."""
 
-    sources = {version: CASES / "towerworld" / version for version in VERSIONS}
+    sources = {version: CASES / "towerworld" / version for version in ("astra-langchain4j", "gl", "gl-with-check")}
 
     def __init__(self, *args):
         super().__init__(*args)
-        for version in VERSIONS:
+        for version in self.sources:
             self.add(version, "TowerHarness.java")
 
     @staticmethod

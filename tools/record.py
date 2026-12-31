@@ -45,11 +45,11 @@ def stand_in(body):
     stand_in.n = getattr(stand_in, "n", 0) + 1
     step = lambda action, *args: {"action": action, "args": list(args)}
     if "Can I lose" in text:
-        a = '{"answer": "YES"}' if gl else "**Result YES**"
+        a = '{"answer": "YES"}' if "Return answer" in text else '{"answer": "Result YES"}' if gl else "**Result YES**"
     elif "tic-tac-toe" in text:
         board = json.loads(re.search(r'"board"\s*:\s*(\[\[.*?\]\])', text).group(1))
         x, y = [(i, j) for i in range(3) for j in range(3) if board[i][j] == "" or stand_in.n % 5 == 0 or CASE == "stuck"][0]
-        a = json.dumps({"x": x, "y": y}) if gl else f"**Play O at {x}, {y}**"
+        a = json.dumps({"x": x, "y": y} if "Return x and y" in text else {"answer": f"Play O at {x}, {y}"}) if gl else f"**Play O at {x}, {y}**"
     elif "Does this plan build the tower?" in text:
         a = '{"review": "b must be on a, and c on b"}'
     else:

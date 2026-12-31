@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import mean
 
 HERE = Path(__file__).resolve().parent
-VERSIONS = ["astra-langchain4j", "gl", "gl-with-check"]
+VERSIONS = ["astra-langchain4j", "gl", "gl-proper", "gl-with-check"]  # gl-proper: Tic-Tac-Toe, gl-with-check: Towerworld
 
 
 def question_and_answer(call):
@@ -69,11 +69,11 @@ def ttt(run):
         board = json.loads(re.search(r'"board"\s*:\s*(\[\s*\[.*?\]\s*\])', question, re.S).group(1))
         if all(cell for row in board for cell in row):
             continue  # the game was over
-        # Each version reads the answer in its own form
-        if run["version"] == "astra-langchain4j":
-            move = re.search(r"\*\*Play O at (-?\d+), (-?\d+)\*\*", answer)
-        else:
+        # The move that the LLM means, also if the agent cannot read its form
+        if run["version"] == "gl-proper":
             move = re.search(r'"x"\s*:\s*"?(-?\d+).*?"y"\s*:\s*"?(-?\d+)', answer, re.S)
+        else:  # the move between ** or, without them, the last one
+            move = re.search(r"\*\*Play O at (-?\d+), ?(-?\d+)\*\*", answer) or re.search(r".*Play O at (-?\d+), ?(-?\d+)", answer, re.S)
         moves.append(move.groups() if move else "no move")
         if move and empty(board, int(move[1]), int(move[2])):
             good += 1
@@ -176,9 +176,8 @@ def show(game, judge, main):
         print(f"\n## {game}, {file.stem.split('_', 1)[1]}\n\n| | " + " | ".join(table) + " |\n|---|" + "---:|" * len(table))
         for row in next(iter(table.values())):
             print(f"| {row} | " + " | ".join(str(t[row]) for t in table.values()) + " |")
-        for one, two in (VERSIONS[:2], VERSIONS[1:]):
-            if one in mains and two in mains:
-                print(f"\n{main}, {one} and {two}: p = {fisher(*mains[one], *mains[two]):.3f}")
+        for one, two in zip(list(mains), list(mains)[1:]):
+            print(f"\n{main}, {one} and {two}: p = {fisher(*mains[one], *mains[two]):.3f}")
 
 
 if __name__ == "__main__":

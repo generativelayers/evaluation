@@ -6,3 +6,7 @@ dependency/
 __pycache__/
 *.pyc
 .DS_Store
+/tools/.venv/
+/tools/.mitm/
+/tools/.work/
+/tools/test/

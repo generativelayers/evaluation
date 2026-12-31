@@ -91,6 +91,8 @@ GL holds the answer as a candidate and checks only that the requested fields are
 +     rule +?loosable(JsonNode board, string token) : binding(string bid) {
 ```
 
+\* The agent keeps the id of the LLM, which `gl.bind` returns, as the belief `binding`. This rule reads the id from that belief and passes it to `gl.call`, so that GL knows which LLM to ask. The original does not need this, because its agent extends `OpenAIAgent`, whose module `model` remembers the LLM.
+
 **9. Ask "Can I lose the game?"**
 
 ```diff

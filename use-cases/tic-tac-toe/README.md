@@ -2,6 +2,7 @@
 
 - [`astra-langchain4j/`](astra-langchain4j): the original by Rem Collier, from [tic-tac-toe](https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe), commit `4c4e606`. We added only the `//` lines for the other models and the empty files `api.key` and `gem.key`.
 - [`gl/`](gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
+- [`gl-with-check/`](gl-with-check): the same as `gl/`, but the agent checks each move of the LLM against its own beliefs before it plays it.
 
 Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
 
@@ -14,7 +15,7 @@ Only the call to the LLM goes through GL. All differences in the code are listed
 | `Main.astra` | One `//` line less |
 | `AbstractPlayer`, `BasicPlayer`, `Shared` | Exact copies |
 
-`gl/` is made from the folder `astra-langchain4j/2llms/`. Both versions play on the game server of the original, `astra-langchain4j/server/`.
+`gl/` is made from the folder `astra-langchain4j/2llms/`. All three versions play on the game server of the original, `astra-langchain4j/server/`.
 
 ## `DefensiveOpenAIPlayer.astra`
 
@@ -149,7 +150,70 @@ GL holds the answer as a candidate and checks only that the requested fields are
 
 **Missing field.** If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
 
-**Bad moves.** A bad move that has `x` and `y` is still played, as in the original.
+**Bad moves.** In `gl`, a bad move that has `x` and `y` is still played, as in the original.
+
+## `gl-with-check`
+
+The agent checks the move against its own beliefs about the board before it plays it. These beliefs come from the board that it reads from the game server at the start of its turn, as in the original.
+
+- **The cell is empty:** the agent accepts the answer and plays the move.
+- **The cell is taken:** the agent rejects the answer and asks the LLM again. It has at most 3 tries for each move. After that, nothing is played and the game stops.
+
+Only `DefensiveOpenAIPlayer.astra` is different from `gl/`. Here, `-` is `gl` and `+` is `gl-with-check`.
+
+**1. New belief**
+
+```diff
++         formula selected(int, int); // the cell that was accepted
+```
+
+**2. Check the move**
+
+```diff
+-         string cid = gl.candidate(gl.call(bid, "location", "llm.answer", "ANSWER",
+-             templater.toString(template), "x,y", ""));
+-         gl.accept(cid, "admissible output");
+-
+-         row = M.intValue(gl.get(cid, "x"));
+-         column = M.intValue(gl.get(cid, "y"));
++         !selected(templater.toString(template), 3); // ask the LLM for an empty cell, up to 3 times
++         ?selected(row, column);                     // read the accepted cell
++         -selected(row, column);                     // forget it, for the next turn
++     }
++
++     // Ask the LLM and inspect its answer
++     rule +!selected(string prompt, int tries) : binding(string bid) {
++         !inspected(prompt, tries, gl.call(bid, "location", "llm.answer", "ANSWER", prompt, "x,y", ""));
++     }
++
++     // The answer has x and y: check the cell
++     // M.intValue turns the text "1" into the number 1, because the board uses numbers
++     rule +!inspected(string prompt, int tries, string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
++         !empty_cell(prompt, tries, gl.candidate(rid),
++             M.intValue(gl.get(gl.candidate(rid), "x")), M.intValue(gl.get(gl.candidate(rid), "y")));
++     }
++
++     // x or y is missing
++     rule +!inspected(string prompt, int tries, string rid) {
++         gl.reject(gl.candidate(rid), "output not admissible"); // reject the answer
++     }
++
++     // The cell is empty
++     rule +!empty_cell(string prompt, int tries, string cid, int x, int y) : location(x, y, "") {
++         gl.accept(cid, "the cell is empty"); // accept the answer
++         +selected(x, y);                     // remember the cell
++     }
++
++     // The cell is taken and there are tries left
++     rule +!empty_cell(string prompt, int tries, string cid, int x, int y) : ~location(x, y, "") & tries > 1 {
++         gl.reject(cid, "the cell is taken"); // reject the answer
++         !selected(prompt, tries - 1);        // ask the LLM again, one try less
++     }
++
++     // The cell is taken and it was the last try
++     rule +!empty_cell(string prompt, int tries, string cid, int x, int y) : ~location(x, y, "") {
++         gl.reject(cid, "the cell is taken"); // reject the answer
+```
 
 ## How to run
 
@@ -169,7 +233,7 @@ cd astra-langchain4j/server
 mvn compile spring-boot:run
 ```
 
-**3. Start one of the two versions.** Open a second terminal in the folder `evaluation/use-cases/tic-tac-toe`.
+**3. Start one of the three versions.** Open a second terminal in the folder `evaluation/use-cases/tic-tac-toe`.
 
 ### `astra-langchain4j`
 
@@ -195,7 +259,9 @@ echo "your-key" > api.key
 mvn compile astra:deploy
 ```
 
-### `gl`
+### `gl` and `gl-with-check`
+
+For `gl-with-check`, write `cd gl-with-check` instead of `cd gl`.
 
 Windows (PowerShell):
 
@@ -213,7 +279,7 @@ export OPENAI_API_KEY="your-key"
 mvn compile astra:deploy
 ```
 
-The game ends with `Winner: X`, `Winner: O` or `Draw!`. Press `Ctrl+C` before you start the other version.
+The game ends with `Winner: X`, `Winner: O` or `Draw!`. Press `Ctrl+C` before you start another version.
 
 ## Models
 
@@ -227,6 +293,6 @@ Each version will be tested with these four models:
 To use another model, put `//` before the active line and remove `//` from the line of the model:
 
 - `astra-langchain4j`: `DefensiveOpenAIPlayer.astra`. For Gemini: `Main.astra` (the `createAgent(o, ...)` lines) and `DefensiveGeminiPlayer.astra`
-- `gl`: `DefensiveOpenAIPlayer.astra`
+- `gl` and `gl-with-check`: `DefensiveOpenAIPlayer.astra`
 
-For Gemini, the key goes in the file `gem.key`, in the same folder and form as `api.key`. For `gl`, it goes in the variable `GEMINI_API_KEY`.
+For Gemini, the key goes in the file `gem.key`, in the same folder and form as `api.key`. For `gl` and `gl-with-check`, it goes in the variable `GEMINI_API_KEY`.

@@ -107,7 +107,6 @@ agent Main {
             question.text(template), "actions", ""));
         ?accepted(string cid);
 
-        // GL drops the quotes inside a list, so they are put back
         string X = strings.replaceAll(gl.get(cid, "actions"), "[a-zA-Z0-9]+", "\"$0\"");
         C.println(X);
 
@@ -121,33 +120,14 @@ agent Main {
         }
     }
 
-    // DECOMPOSITION: admissible > accept + trace
     rule +!deliberated(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
-        !accepted_candidate(gl.candidate(rid));
-        !print_trace(rid);
+        gl.accept(gl.candidate(rid), "admissible output");
+        -+accepted(gl.candidate(rid));
     }
 
-    // DECOMPOSITION: not admissible > reject + trace, so the answer is not used
     rule +!deliberated(string rid) {
-        !rejected_candidate(gl.candidate(rid));
-        !print_trace(rid);
+        gl.reject(gl.candidate(rid), "failed validation");
         S.fail();
-    }
-
-    // ACHIEVEMENT: accept (actions only)
-    rule +!accepted_candidate(string cid) {
-        gl.accept(cid, "admissible output");
-        -+accepted(cid);
-    }
-
-    // ACHIEVEMENT: reject (actions only)
-    rule +!rejected_candidate(string cid) {
-        gl.reject(cid, "failed validation");
-    }
-
-    // ACHIEVEMENT: print trace
-    rule +!print_trace(string rid) {
-        C.println("[TRACE] " + gl.explain(rid));
     }
 
     rule +!do(JsonNode node) : converter.compare(node, "action", "pickup") {

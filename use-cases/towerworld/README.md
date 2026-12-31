@@ -48,12 +48,14 @@ These are all the changed lines. Every other line is identical, including the pr
 +         +binding(gl.bind("main", "openai", "gpt-4o-mini", "temperature=0.0"));
 ```
 
-**5. The rule needs the binding**
+**5. The rule needs the binding** \*
 
 ```diff
 -     rule +!tower(list L) : template(CompositeTemplate template) {
 +     rule +!tower(list L) : template(CompositeTemplate template) & binding(string bid) {
 ```
+
+\* The agent keeps the id of the LLM, which `gl.bind` returns, as the belief `binding`. This rule reads the id from that belief and passes it to `gl.call`, so that GL knows which LLM to ask. The original does not need this, because its agent extends `OpenAIAgent`, whose module `model` remembers the LLM.
 
 **6. Ask for a plan**
 
@@ -69,43 +71,23 @@ These are all the changed lines. Every other line is identical, including the pr
 +             question.text(template), "actions", ""));
 +         ?accepted(string cid);
 +
-+         // GL drops the quotes inside a list, so they are put back
 +         string X = strings.replaceAll(gl.get(cid, "actions"), "[a-zA-Z0-9]+", "\"$0\"");
 +         C.println(X);
 ```
 
-**7. Accept or reject the answer (new rules)**
+**7. Accept or reject the answer**
 
 GL holds the answer as a candidate and checks only that the requested fields are there. The agent uses the answer only if it has accepted it.
 
 ```diff
-+     // DECOMPOSITION: admissible > accept + trace
 +     rule +!deliberated(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
-+         !accepted_candidate(gl.candidate(rid));
-+         !print_trace(rid);
++         gl.accept(gl.candidate(rid), "admissible output");
++         -+accepted(gl.candidate(rid));
 +     }
 +
-+     // DECOMPOSITION: not admissible > reject + trace, so the answer is not used
 +     rule +!deliberated(string rid) {
-+         !rejected_candidate(gl.candidate(rid));
-+         !print_trace(rid);
++         gl.reject(gl.candidate(rid), "failed validation");
 +         S.fail();
-+     }
-+
-+     // ACHIEVEMENT: accept (actions only)
-+     rule +!accepted_candidate(string cid) {
-+         gl.accept(cid, "admissible output");
-+         -+accepted(cid);
-+     }
-+
-+     // ACHIEVEMENT: reject (actions only)
-+     rule +!rejected_candidate(string cid) {
-+         gl.reject(cid, "failed validation");
-+     }
-+
-+     // ACHIEVEMENT: print trace
-+     rule +!print_trace(string rid) {
-+         C.println("[TRACE] " + gl.explain(rid));
 +     }
 ```
 
@@ -158,7 +140,7 @@ It also puts `Input: ` before the prompt and `JSON Response:` after it.
 
 **Bad plans.** GL does not check whether a plan is good. A bad plan that has the field `actions` is still carried out, as in the original.
 
-**Printed text.** The original prints the whole reply of the LLM. The GL version prints only the plan and a `[TRACE]` line.
+**Printed text.** The original prints the whole reply of the LLM. The GL version prints only the plan.
 
 **Retries.** The original uses the default of its library, at most 2 retries. GL tries again only when the service answers "too many requests" (HTTP 429), up to 4 times, after 15, 30, 45 and 60 seconds.
 

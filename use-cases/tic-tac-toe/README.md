@@ -53,12 +53,14 @@ These are all the changed lines. Every other line is identical, including the pr
 +         +binding(gl.bind("p2", "openai", "gpt-4o-mini", "temperature=1.0"));
 ```
 
-**6. The rule needs the binding**
+**6. The rule needs the binding** \*
 
 ```diff
 -     rule +?location(int row, int column) : token(string token) & board(JsonNode board) {
 +     rule +?location(int row, int column) : token(string token) & board(JsonNode board) & binding(string bid) {
 ```
+
+\* The agent keeps the id of the LLM, which `gl.bind` returns, as the belief `binding`. This rule reads the id from that belief and passes it to `gl.call`, so that GL knows which LLM to ask. The original does not need this, because its agent extends `OpenAIAgent`, whose module `model` remembers the LLM.
 
 **7. Ask for a move**
 
@@ -81,7 +83,7 @@ These are all the changed lines. Every other line is identical, including the pr
 +         column = M.intValue(gl.get(cid, "y"));
 ```
 
-**8. The rule needs the binding**
+**8. The rule needs the binding** \*
 
 ```diff
 -     rule +?loosable(JsonNode board, string token) {
@@ -103,39 +105,20 @@ These are all the changed lines. Every other line is identical, including the pr
 +         string answer = gl.get(cid, "answer");
 ```
 
-**10. Accept or reject the answer (new rules)**
+**10. Accept or reject the answer**
 
 GL holds the answer as a candidate and checks only that the requested fields are there. The agent uses the answer only if it has accepted it.
 
 ```diff
 +
-+     // DECOMPOSITION: admissible > accept + trace
 +     rule +!deliberated(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
-+         !accepted_candidate(gl.candidate(rid));
-+         !print_trace(rid);
++         gl.accept(gl.candidate(rid), "admissible output");
++         -+accepted(gl.candidate(rid));
 +     }
 +
-+     // DECOMPOSITION: not admissible > reject + trace, so the answer is not used
 +     rule +!deliberated(string rid) {
-+         !rejected_candidate(gl.candidate(rid));
-+         !print_trace(rid);
++         gl.reject(gl.candidate(rid), "failed validation");
 +         S.fail();
-+     }
-+
-+     // ACHIEVEMENT: accept (actions only)
-+     rule +!accepted_candidate(string cid) {
-+         gl.accept(cid, "admissible output");
-+         -+accepted(cid);
-+     }
-+
-+     // ACHIEVEMENT: reject (actions only)
-+     rule +!rejected_candidate(string cid) {
-+         gl.reject(cid, "failed validation");
-+     }
-+
-+     // ACHIEVEMENT: print trace
-+     rule +!print_trace(string rid) {
-+         C.println("[TRACE] " + gl.explain(rid));
 +     }
 ```
 
@@ -172,8 +155,6 @@ For the question "Can I lose the game?" the schema is `{ "answer": null }`.
 **Rejected answer.** A move without `x` or `y` is rejected and not played, and the game stops there. If the answer to "Can I lose the game?" is rejected, the agent goes on as if it was `NO`.
 
 **Bad moves.** GL does not check whether a move is good. A bad move that has `x` and `y` is still played, as in the original.
-
-**Printed text.** The GL version also prints a `[TRACE]` line for every answer.
 
 **Retries.** The original uses the default of its library, at most 2 retries. GL tries again only when the service answers "too many requests" (HTTP 429), up to 4 times, after 15, 30, 45 and 60 seconds.
 

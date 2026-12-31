@@ -8,12 +8,19 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
         formula selected(int, int); // the move that was accepted
         formula accepted(string);   // the answers that the agent accepted
         formula rejected(string);   // the answers that the agent rejected
+        formula move(string, int, int);
     }
+
+    // The moves that the agent knows
+    initial move("Play O at 0, 0", 0, 0), move("Play O at 0, 1", 0, 1), move("Play O at 0, 2", 0, 2);
+    initial move("Play O at 1, 0", 1, 0), move("Play O at 1, 1", 1, 1), move("Play O at 1, 2", 1, 2);
+    initial move("Play O at 2, 0", 2, 0), move("Play O at 2, 1", 2, 1), move("Play O at 2, 2", 2, 2);
 
     module gl.astra.GL gl;
     module Templater templater;
     module Math M;
     module Console C;
+    module Strings strings;
 
 
     rule +!initializeLLM() {
@@ -34,7 +41,7 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
                 I am a tic-tac-toe playing agent. 
                 if the following json is a representation of a tic-tac-toe board ${board},
                 what location should player '${player}' select to not loose the game?
-                Return x and y.
+                Answer in the form '**Play ${player} at <X>, <Y>**'
             ");
         } recover {
             // Play a positive move...
@@ -42,7 +49,7 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
                 I am a tic-tac-toe playing agent. 
                 if the following json is a representation of a tic-tac-toe board ${board},
                 what location should player '${player}' select? 
-                Return x and y.
+                Answer in the form '**Play ${player} at <X>, <Y>**'
             ");
         }
 
@@ -56,21 +63,20 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
 
     // Ask the LLM for a move
     rule +!selected(string prompt) : binding(string bid) {
-        !inspected(gl.call(bid, "location", "llm.answer", "ANSWER", prompt, "x,y", ""));
+        !inspected(gl.call(bid, "location", "llm.answer", "ANSWER", prompt, "answer", ""));
     }
 
-    // x and y are there: check the cell
-    // M.intValue turns the text "1" into the number 1, because the board uses numbers
-    rule +!inspected(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
-        !empty_cell(gl.candidate(rid),
-            M.intValue(gl.get(gl.candidate(rid), "x")), M.intValue(gl.get(gl.candidate(rid), "y")));
+    // The answer is a move that the agent knows: check the cell
+    rule +!inspected(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE"
+            & move(string text, int x, int y) & strings.contains(gl.get(gl.candidate(rid), "answer"), text) {
+        !empty_cell(gl.candidate(rid), x, y);
     }
 
-    // x or y is missing: reject the answer
+    // There is no move in the answer: reject it
     rule +!inspected(string rid) {
-        gl.reject(gl.candidate(rid), "x or y is missing");
+        gl.reject(gl.candidate(rid), "no move in the answer");
         +rejected(gl.candidate(rid));
-        C.println("x or y is missing - REJECTED");
+        C.println("No move in the answer - REJECTED");
     }
 
     // The cell is empty: accept the answer and remember the move
@@ -93,17 +99,34 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
             I am a tic-tac-toe playing agent. 
             if the following json is a representation of a tic-tac-toe board ${board}, and I am player ${player}. 
             Can I lose the game?
-            Return answer: YES or NO.
+            Answer YES or NO only using the template '**Result <answer>**'
         ");
         templater.addBinding(template, "board", builder.toJsonString(board));
         templater.addBinding(template, "player", token);
 
-        string cid = gl.candidate(gl.call(bid, "loosable", "llm.answer", "ANSWER",
-            templater.toString(template), "answer", ""));
-        gl.accept(cid, "admissible output");
+        !answered(gl.call(bid, "loosable", "llm.answer", "ANSWER", templater.toString(template), "answer", ""));
+    }
 
-        string answer = gl.get(cid, "answer");
-        C.println("Losable? " + answer);
-        if (answer == "NO") S.fail();
+    // YES: accept the answer
+    rule +!answered(string rid) : strings.contains(gl.get(gl.candidate(rid), "answer"), "Result YES") {
+        gl.accept(gl.candidate(rid), "the answer is YES");
+        +accepted(gl.candidate(rid));
+        C.println("Losable? YES");
+    }
+
+    // NO: accept the answer, and fail as the original does
+    rule +!answered(string rid) : strings.contains(gl.get(gl.candidate(rid), "answer"), "Result NO") {
+        gl.accept(gl.candidate(rid), "the answer is NO");
+        +accepted(gl.candidate(rid));
+        C.println("Losable? NO");
+        S.fail();
+    }
+
+    // Not YES or NO: reject the answer
+    rule +!answered(string rid) {
+        gl.reject(gl.candidate(rid), "not YES or NO");
+        +rejected(gl.candidate(rid));
+        C.println("Not YES or NO - REJECTED");
+        S.fail();
     }
 }

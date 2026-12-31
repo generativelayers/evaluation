@@ -3,7 +3,7 @@
 - [`astra-langchain4j/`](../astra-langchain4j): the original by Rem Collier, from [tic-tac-toe](https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe), commit `4c4e606`. We added only the `//` lines for the other models and the empty files `api.key` and `gem.key`.
 - [`gl/`](../gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
 
-The call to the LLM goes through GL, and the agent checks each move before it plays it. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
+This version asks the LLM exactly the questions of the original, word for word. The call to the LLM goes through GL, and the agent checks each move before it plays it. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
 
 ## Files
 
@@ -22,14 +22,16 @@ This version uses these [acceptance patterns](https://github.com/generativelayer
 
 | Pattern | What it checks | Where in the code |
 |---|---|---|
-| [1. Simple validation](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-1-simple-validation) | Are `x` and `y` there? | `gl.decide(...) == "ADMISSIBLE"` in `!inspected` |
-| [2. Content inspection](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-2-content-inspection) | Is the cell empty? | `location(x, y, "")` in `!empty_cell`: the beliefs of the agent about the board |
+| [1. Simple validation](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-1-simple-validation) | Is there an answer? | `gl.decide(...) == "ADMISSIBLE"` in `!inspected` |
+| [2. Content inspection](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-2-content-inspection) | Is the answer a move, and is the cell empty? | `move(text, x, y)` in `!inspected`: the moves that the agent knows<br>`location(x, y, "")` in `!empty_cell`: the beliefs of the agent about the board |
 
-If both are true, the agent accepts the answer and plays the move. If not, it rejects the answer and plays nothing. It remembers its decision with the belief `accepted` or `rejected`. It does not ask the LLM again, so the game stops there.
+If all are true, the agent accepts the answer and plays the move. If not, it rejects the answer and plays nothing. It remembers its decision with the belief `accepted` or `rejected`. It does not ask the LLM again, so the game stops there.
+
+In both patterns, the question also names the fields of the answer. Here it does not, because the questions are the ones of the original. [`gl-proper`](../gl-proper) has questions written as in the patterns.
 
 ## `DefensiveOpenAIPlayer.astra`
 
-All lines not shown here are identical.
+All lines not shown here are identical, including the questions.
 
 **1. Import of the original LLM agent**
 
@@ -51,12 +53,20 @@ All lines not shown here are identical.
 +         formula selected(int, int); // the move that was accepted
 +         formula accepted(string);   // the answers that the agent accepted
 +         formula rejected(string);   // the answers that the agent rejected
++         formula move(string, int, int);
++     // The moves that the agent knows
++     initial move("Play O at 0, 0", 0, 0), move("Play O at 0, 1", 0, 1), move("Play O at 0, 2", 0, 2);
++     initial move("Play O at 1, 0", 1, 0), move("Play O at 1, 1", 1, 1), move("Play O at 1, 2", 1, 2);
++     initial move("Play O at 2, 0", 2, 0), move("Play O at 2, 1", 2, 1), move("Play O at 2, 2", 2, 2);
 ```
 
-**4. GL module**
+The question asks for the form `**Play O at 1, 2**`, but GL tells the LLM not to use markdown. So the LLM often leaves out the `**`, and the agent looks for the move without them.
+
+**4. Modules**
 
 ```diff
 +     module gl.astra.GL gl;
++     module Strings strings;
 ```
 
 **5. Set up the LLM**
@@ -82,21 +92,7 @@ All lines not shown here are identical.
 
 The default model of the original is `gpt-4o-mini` ([OpenAI.java#L17](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L17)).
 
-**6. The form of the answer**
-
-```diff
-  Ask for a move, in both prompts
--                 Answer in the form '**Play ${player} at <X>, <Y>**'
-+                 Return x and y.
-
-  Ask "Can I lose the game?"
--             Answer YES or NO only using the template '**Result <answer>**'
-+             Return answer: YES or NO.
-```
-
-The questions are the same. Only the last line is different, because GL asks for the answer in JSON, with the fields `x` and `y`, or `answer`.
-
-**7. Ask for a move and check it**
+**6. Ask for a move and check it**
 
 ```diff
 -         model.chat(template, string reply);
@@ -116,21 +112,20 @@ The questions are the same. Only the last line is different, because GL asks for
 +
 +     // Ask the LLM for a move
 +     rule +!selected(string prompt) : binding(string bid) {
-+         !inspected(gl.call(bid, "location", "llm.answer", "ANSWER", prompt, "x,y", ""));
++         !inspected(gl.call(bid, "location", "llm.answer", "ANSWER", prompt, "answer", ""));
 +     }
 +
-+     // x and y are there: check the cell
-+     // M.intValue turns the text "1" into the number 1, because the board uses numbers
-+     rule +!inspected(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
-+         !empty_cell(gl.candidate(rid),
-+             M.intValue(gl.get(gl.candidate(rid), "x")), M.intValue(gl.get(gl.candidate(rid), "y")));
++     // The answer is a move that the agent knows: check the cell
++     rule +!inspected(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE"
++             & move(string text, int x, int y) & strings.contains(gl.get(gl.candidate(rid), "answer"), text) {
++         !empty_cell(gl.candidate(rid), x, y);
 +     }
 +
-+     // x or y is missing: reject the answer
++     // There is no move in the answer: reject it
 +     rule +!inspected(string rid) {
-+         gl.reject(gl.candidate(rid), "x or y is missing");
++         gl.reject(gl.candidate(rid), "no move in the answer");
 +         +rejected(gl.candidate(rid));
-+         C.println("x or y is missing - REJECTED");
++         C.println("No move in the answer - REJECTED");
 +     }
 +
 +     // The cell is empty: accept the answer and remember the move
@@ -148,7 +143,7 @@ The questions are the same. Only the last line is different, because GL asks for
 +     }
 ```
 
-**8. The rule needs the binding**
+**7. The rule needs the binding**
 
 ```diff
 -     rule +?loosable(JsonNode board, string token) {
@@ -157,7 +152,7 @@ The questions are the same. Only the last line is different, because GL asks for
 
 `gl.call` needs the id that `gl.bind` returns.
 
-**9. Ask "Can I lose the game?"**
+**8. Ask "Can I lose the game?"**
 
 ```diff
 -         model.chat(template, string reply);
@@ -165,11 +160,31 @@ The questions are the same. Only the last line is different, because GL asks for
 -         ResponseTemplate response = templater.createResponseTemplate("**Result ${answer}**");
 -         templater.inferBindings(response, reply);
 -         string answer = templater.getBinding(response, "answer");
-+         string cid = gl.candidate(gl.call(bid, "loosable", "llm.answer", "ANSWER",
-+             templater.toString(template), "answer", ""));
-+         gl.accept(cid, "admissible output");
++         !answered(gl.call(bid, "loosable", "llm.answer", "ANSWER", templater.toString(template), "answer", ""));
++     }
 +
-+         string answer = gl.get(cid, "answer");
++     // YES: accept the answer
++     rule +!answered(string rid) : strings.contains(gl.get(gl.candidate(rid), "answer"), "Result YES") {
++         gl.accept(gl.candidate(rid), "the answer is YES");
++         +accepted(gl.candidate(rid));
++         C.println("Losable? YES");
++     }
++
++     // NO: accept the answer, and fail as the original does
++     rule +!answered(string rid) : strings.contains(gl.get(gl.candidate(rid), "answer"), "Result NO") {
++         gl.accept(gl.candidate(rid), "the answer is NO");
++         +accepted(gl.candidate(rid));
++         C.println("Losable? NO");
++         S.fail();
++     }
++
++     // Not YES or NO: reject the answer
++     rule +!answered(string rid) {
++         gl.reject(gl.candidate(rid), "not YES or NO");
++         +rejected(gl.candidate(rid));
++         C.println("Not YES or NO - REJECTED");
++         S.fail();
++     }
 ```
 
 ## `Main.astra`
@@ -192,11 +207,11 @@ The questions are the same. Only the last line is different, because GL asks for
 
 | | astra-langchain4j | With GL | Can it change the result? |
 |---|---|---|---|
-| **1. What the LLM receives** | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L46](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L46)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt with another last line, and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L33-L59](src/main/astra/DefensiveOpenAIPlayer.astra#L33-L59)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
-| **2. Answer format it can read** | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L51-L55](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L51-L55)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `x` and `y`<br>[DefensiveOpenAIPlayer.astra#L57-L74](src/main/astra/DefensiveOpenAIPlayer.astra#L57-L74)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
+| **1. What the LLM receives** | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L46](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L46)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The same prompt, and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L40-L59](src/main/astra/DefensiveOpenAIPlayer.astra#L40-L59)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
+| **2. Answer format it can read** | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L51-L55](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L51-L55)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `answer`: `Play O at 1, 2`<br>[DefensiveOpenAIPlayer.astra#L64-L80](src/main/astra/DefensiveOpenAIPlayer.astra#L64-L80)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
 | **3. Service is busy** | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
 
-**Missing field.** If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
+**Another form.** An answer in another form, such as `Play O at 1,2` without the space, is rejected, even if the cell is empty. If the answer to "Can I lose the game?" is not `YES` or `NO`, the agent rejects it and goes on as if it was `NO`.
 
 **Bad moves.** A move to a taken cell is rejected and not played. The original sends it to the game server, which refuses it. A move to an empty cell is always played, even if it is a weak move.
 

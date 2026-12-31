@@ -1,0 +1,109 @@
+import astra.langchain4j.*;
+import com.fasterxml.jackson.databind.JsonNode;
+
+agent DefensiveOpenAIPlayer extends AbstractPlayer {
+    types defensive {
+        formula loosable(JsonNode, string);
+        formula binding(string);
+        formula selected(int, int); // the move that was accepted
+        formula accepted(string);   // the answers that the agent accepted
+        formula rejected(string);   // the answers that the agent rejected
+    }
+
+    module gl.astra.GL gl;
+    module Templater templater;
+    module Math M;
+    module Console C;
+
+
+    rule +!initializeLLM() {
+        +binding(gl.bind("p2", "openai", "gpt-4o-mini", "temperature=1.0"));
+        // +binding(gl.bind("p2", "openai", "gpt-5.4-mini", "temperature=1.0"));
+        // +binding(gl.bind("p2", "gemini", "gemini-2.5-flash-lite", "temperature=1.0"));
+        // +binding(gl.bind("p2", "gemini", "gemini-3.5-flash-lite", "temperature=1.0"));
+    }
+
+    rule +?location(int row, int column) : token(string token) & board(JsonNode board) {
+        PromptTemplate template;
+        try {
+            C.println("Check Board State...");
+            ?loosable(board, token);
+
+            // Play a defensive move...
+            template = templater.createPromptTemplate("
+                I am a tic-tac-toe playing agent. 
+                if the following json is a representation of a tic-tac-toe board ${board},
+                what location should player '${player}' select to not loose the game?
+                Return x and y.
+            ");
+        } recover {
+            // Play a positive move...
+            template = templater.createPromptTemplate("
+                I am a tic-tac-toe playing agent. 
+                if the following json is a representation of a tic-tac-toe board ${board},
+                what location should player '${player}' select? 
+                Return x and y.
+            ");
+        }
+
+        templater.addBinding(template, "board", builder.toJsonString(board));
+        templater.addBinding(template, "player", token);
+
+        !selected(templater.toString(template)); // ask the LLM for a move and check it
+        ?selected(row, column);                  // read the accepted move
+        -selected(row, column);                  // forget it, for the next turn
+    }
+
+    // Ask the LLM for a move
+    rule +!selected(string prompt) : binding(string bid) {
+        !inspected(gl.call(bid, "location", "llm.answer", "ANSWER", prompt, "x,y", ""));
+    }
+
+    // x and y are there: check the cell
+    // M.intValue turns the text "1" into the number 1, because the board uses numbers
+    rule +!inspected(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
+        !empty_cell(gl.candidate(rid),
+            M.intValue(gl.get(gl.candidate(rid), "x")), M.intValue(gl.get(gl.candidate(rid), "y")));
+    }
+
+    // x or y is missing: reject the answer
+    rule +!inspected(string rid) {
+        gl.reject(gl.candidate(rid), "x or y is missing");
+        +rejected(gl.candidate(rid));
+        C.println("x or y is missing - REJECTED");
+    }
+
+    // The cell is empty: accept the answer and remember the move
+    rule +!empty_cell(string cid, int x, int y) : location(x, y, "") {
+        gl.accept(cid, "the cell is empty");
+        +accepted(cid);
+        +selected(x, y);
+    }
+
+    // The cell is taken: reject the answer
+    rule +!empty_cell(string cid, int x, int y) : ~location(x, y, "") {
+        gl.reject(cid, "the cell is taken");
+        +rejected(cid);
+        C.println("The cell (" + x + "/" + y + ") is taken - REJECTED");
+    }
+
+    rule +?loosable(JsonNode board, string token) : binding(string bid) {
+        C.println("In the check...");
+        PromptTemplate template = templater.createPromptTemplate("
+            I am a tic-tac-toe playing agent. 
+            if the following json is a representation of a tic-tac-toe board ${board}, and I am player ${player}. 
+            Can I lose the game?
+            Return answer: YES or NO.
+        ");
+        templater.addBinding(template, "board", builder.toJsonString(board));
+        templater.addBinding(template, "player", token);
+
+        string cid = gl.candidate(gl.call(bid, "loosable", "llm.answer", "ANSWER",
+            templater.toString(template), "answer", ""));
+        gl.accept(cid, "admissible output");
+
+        string answer = gl.get(cid, "answer");
+        C.println("Losable? " + answer);
+        if (answer == "NO") S.fail();
+    }
+}

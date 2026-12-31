@@ -3,7 +3,7 @@
 - [`astra-langchain4j/`](astra-langchain4j): the original by Rem Collier, unchanged, from [tic-tac-toe](https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe), commit `4c4e606`.
 - [`gl/`](gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
 
-The GL version does the same as the original. Only the call to the LLM goes through GL. All differences are listed below. In the code, `-` is the original and `+` is the version with GL.
+The GL version does the same as the original. Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
 
 ## Files
 
@@ -143,7 +143,3 @@ For the question "Can I lose the game?" the schema is `{ "answer": null }`.
 **Retries.** The original uses the default of its library, at most 2 retries. GL tries again only when the service answers "too many requests" (HTTP 429), up to 4 times, after 15, 30, 45 and 60 seconds.
 
 **Connection.** The original waits up to 15 seconds to connect, GL up to 30. Both wait up to 60 seconds for the answer.
-
-## Licence
-
-The files copied from the original are under the MIT licence of their author, see [`LICENSE`](astra-langchain4j/LICENSE).

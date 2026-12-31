@@ -129,8 +129,6 @@ Why there are differences:
 
 \* **3.** Neither agent sets the number of retries. Each version uses the default of its library, `langchain4j` in the original and GL 0.2.7 in the version with GL.
 
-**API key.** The original reads it from a file, GL from an environment variable. See [How to run](#how-to-run).
-
 **Quotes.** GL 0.2.7 drops the quotes inside a list, so the agent puts them back:
 
 ```text
@@ -151,21 +149,16 @@ Why there are differences:
 - Maven
 - An OpenAI API key, and a Gemini API key only for the Gemini models
 
-**1. Get the code.** All paths below start from this folder.
+All paths below start from this folder.
 
-```bash
-git clone https://github.com/generativelayers/evaluation.git
-cd evaluation/use-cases/towerworld
-```
-
-**2. Set the key.** The two versions read it from different places:
+**1. Set the key.** The two versions read it from different places:
 
 | Version | OpenAI key | Gemini key |
 |---|---|---|
 | `astra-langchain4j` | File `astra-langchain4j/api.key` | File `astra-langchain4j/gem.key` |
 | `gl` | Environment variable `OPENAI_API_KEY` | Environment variable `GEMINI_API_KEY` |
 
-For `astra-langchain4j`, create the file and write only the key in its first line. Git ignores `*.key` files.
+For `astra-langchain4j`, create the file and write only the key in its first line.
 
 For `gl`, set the variable in the same terminal that will start the agent:
 
@@ -179,7 +172,7 @@ $env:OPENAI_API_KEY = "your-key"
 export OPENAI_API_KEY="your-key"
 ```
 
-**3. Start the agent.** There is no server.
+**2. Start the agent.**
 
 `astra-langchain4j`:
 
@@ -195,19 +188,9 @@ cd gl
 mvn
 ```
 
-**4. Add the blocks.** In the window that opens, press `New Block` three times, for the blocks a, b and c. After the third block, the agent asks the LLM for a plan and builds the tower.
+**3. Add the blocks.** In the window that opens, press `New Block` three times, for the blocks a, b and c. After the third block, the agent asks the LLM for a plan and builds the tower.
 
-**5. Read the output.**
-
-| Output | Meaning |
-|---|---|
-| `[main]` and a list of actions | The plan of the LLM |
-| `[main] action:` | The action that the agent carries out now |
-| `Failed to read file: ../api.key` | `astra-langchain4j` did not find the key file |
-| `API key not set for openai` | `gl` did not find the environment variable |
-| `[GL] Provider error: openai HTTP 401` | `gl` has a wrong key |
-
-The program ends when the tower is built. To build again, repeat steps 3 and 4.
+The program ends when the tower is built. To build again, repeat steps 2 and 3.
 
 ## Models
 

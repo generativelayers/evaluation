@@ -167,8 +167,6 @@ Why there are differences:
 
 \* **4.** Neither agent sets the number of retries. Each version uses the default of its library, `langchain4j` in the original and GL 0.2.7 in the version with GL.
 
-**API key.** The original reads it from a file, GL from an environment variable. See [How to run](#how-to-run).
-
 **Missing field.** If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
 
 **Bad moves.** A bad move that has `x` and `y` is still played, as in the original.
@@ -183,21 +181,16 @@ Why there are differences:
 - Maven
 - An OpenAI API key, and a Gemini API key only for the Gemini models
 
-**1. Get the code.** All paths below start from this folder.
+All paths below start from this folder.
 
-```bash
-git clone https://github.com/generativelayers/evaluation.git
-cd evaluation/use-cases/tic-tac-toe
-```
-
-**2. Set the key.** The two versions read it from different places:
+**1. Set the key.** The two versions read it from different places:
 
 | Version | OpenAI key | Gemini key |
 |---|---|---|
 | `astra-langchain4j` | File `astra-langchain4j/2llms/api.key` | File `astra-langchain4j/2llms/gem.key` |
 | `gl` | Environment variable `OPENAI_API_KEY` | Environment variable `GEMINI_API_KEY` |
 
-For `astra-langchain4j`, create the file and write only the key in its first line. Git ignores `*.key` files.
+For `astra-langchain4j`, create the file and write only the key in its first line.
 
 For `gl`, set the variable in the same terminal that will start the agents:
 
@@ -211,14 +204,14 @@ $env:OPENAI_API_KEY = "your-key"
 export OPENAI_API_KEY="your-key"
 ```
 
-**3. Start the game server** in a first terminal and leave it open. Both versions use the same server, on port 8080. It is ready when it prints `Started Application`.
+**2. Start the game server** in a first terminal, on port 8080. It is ready when it prints `Started Application`.
 
 ```bash
 cd astra-langchain4j/server
 mvn compile spring-boot:run
 ```
 
-**4. Start the agents** in a second terminal. Run one version at a time, because both use port 9000.
+**3. Start the agents** in a second terminal. Run one version at a time, because both use port 9000.
 
 `astra-langchain4j`:
 
@@ -234,19 +227,15 @@ cd gl
 mvn compile astra:deploy
 ```
 
-**5. Read the output.** `p1` plays X and always takes the first empty cell, without an LLM. `p2` plays O and asks the LLM.
+**4. Read the output.** `p1` plays X and always takes the first empty cell, without an LLM. `p2` plays O and asks the LLM.
 
 | Output | Meaning |
 |---|---|
 | `[p2] Losable? YES` | The answer of the LLM to "Can I lose the game?" |
 | `[p2] Selection: (1/1)` | The move, as row/column, starting from 0 |
-| `Winner: X`, `Winner: O` or `Draw!` | The end of the game |
-| `Failed to read file: ../api.key` | `astra-langchain4j` did not find the key file |
-| `API key not set for openai` | `gl` did not find the environment variable |
-| `[GL] Provider error: openai HTTP 401` | `gl` has a wrong key |
 | `FAILED:` and a number | The server refused the move, for example because the cell is taken |
 
-Stop the agents with `Ctrl+C`. To play again, repeat only step 4.
+To play again, repeat only step 3.
 
 ## Models
 

@@ -7,6 +7,19 @@ This version is the same as `gl`, and it also has a check: the agent checks each
 - **The cell is empty:** the agent accepts the answer and plays the move.
 - **The cell is taken:** the agent rejects the answer and asks the LLM again. It has at most 3 tries for each move. After that, nothing is played and the game stops.
 
+## Acceptance patterns
+
+This version uses these [acceptance patterns](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns) of Generative Layers:
+
+| Pattern | Used | Where in the code |
+|---|---|---|
+| [1. Simple validation](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-1-simple-validation) | Yes | `gl.decide(...) == "ADMISSIBLE"` in `!inspected`: are `x` and `y` there? If not, `gl.reject` |
+| [2. Content inspection](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-2-content-inspection) | Yes | `!empty_cell`: the agent looks at what the answer says. One rule accepts and the others reject, chosen by the context |
+| [6. Belief consistency](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-6-belief-consistency) | Yes, the main one | `location(x, y, "")`: the agent compares the answer with its beliefs about the board |
+| [8. Iterative refinement](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-8-iterative-refinement) | Only partly | `!selected(prompt, tries - 1)`: the agent asks the LLM again, with the same question |
+
+## Differences from `gl`
+
 Only `DefensiveOpenAIPlayer.astra` is different from `gl`. Here, `-` is `gl` and `+` is `gl-with-check`.
 
 **1. New belief**

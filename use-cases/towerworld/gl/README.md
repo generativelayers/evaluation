@@ -1,9 +1,9 @@
 # Towerworld with Generative Layers
 
 - [`astra-langchain4j/`](../astra-langchain4j): the original by Rem Collier, from [towerworld](https://gitlab.com/astra-language/examples/llm-examples/towerworld), commit `4142392`. We added the `//` lines for the other models and the empty files `api.key` and `gem.key`, and changed the [ASTRA version](#astra-version).
-- [`gl/`](../gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
+- [`gl/`](../gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7. It is made from the folder `astra-langchain4j/` above, with the same ASTRA version.
 
-Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
+Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is `astra-langchain4j/` and `+` is `gl/`.
 
 ## Files
 
@@ -16,12 +16,7 @@ Only the call to the LLM goes through GL. All differences in the code are listed
 
 ## ASTRA version
 
-The original uses ASTRA 2.0.6. Both versions here use 2.8.13:
-
-```diff
-- <version>2.0.6</version>
-+ <version>2.8.13</version>
-```
+The original uses ASTRA 2.0.6. Both versions here use 2.8.13 (two lines in each `pom.xml`).
 
 With 2.0.6 the names of the blocks do not reach the LLM ([RAGInput.java#L52-L54](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/RAGInput.java#L52-54)), so it cannot know where the blocks are. This is fixed in 2.8.13:
 

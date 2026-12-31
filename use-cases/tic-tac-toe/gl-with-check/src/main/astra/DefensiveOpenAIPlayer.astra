@@ -101,7 +101,9 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
             templater.toString(template), "answer", ""));
         gl.accept(cid, "admissible output");
 
-        string answer = gl.get(cid, "answer");
+        ResponseTemplate response = templater.createResponseTemplate("**Result ${answer}**");
+        templater.inferBindings(response, gl.get(cid, "answer"));
+        string answer = templater.getBinding(response, "answer");
         C.println("Losable? " + answer);
         if (answer == "NO") S.fail();
     }

@@ -111,15 +111,14 @@ GL holds the answer as a candidate and checks only that the requested fields are
 
 ```diff
 -         model.chat(template, string reply);
--
--         ResponseTemplate response = templater.createResponseTemplate("**Result ${answer}**");
--         templater.inferBindings(response, reply);
--         string answer = templater.getBinding(response, "answer");
 +         string cid = gl.candidate(gl.call(bid, "loosable", "llm.answer", "ANSWER",
 +             templater.toString(template), "answer", ""));
 +         gl.accept(cid, "admissible output");
-+
-+         string answer = gl.get(cid, "answer");
+
+          ResponseTemplate response = templater.createResponseTemplate("**Result ${answer}**");
+-         templater.inferBindings(response, reply);
++         templater.inferBindings(response, gl.get(cid, "answer"));
+          string answer = templater.getBinding(response, "answer");
 ```
 
 ## `Main.astra`
@@ -144,8 +143,7 @@ GL holds the answer as a candidate and checks only that the requested fields are
 |---|---|---|---|
 | **1. What the LLM receives** | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L46](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L46)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L49-L50](src/main/astra/DefensiveOpenAIPlayer.astra#L49-L50)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
 | **2. Answer format it can read** | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L51-L55](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L51-L55)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `x` and `y`<br>[DefensiveOpenAIPlayer.astra#L49-L54](src/main/astra/DefensiveOpenAIPlayer.astra#L49-L54)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
-| **3. "Can I lose the game?"** | Takes the `NO` out of `**Result NO**`<br>[DefensiveOpenAIPlayer.astra#L71-L75](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L71-L75) | Needs exactly `NO`<br>[DefensiveOpenAIPlayer.astra#L68-L74](src/main/astra/DefensiveOpenAIPlayer.astra#L68-L74) | Yes, it can lead to a different next question |
-| **4. Service is busy** | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
+| **3. Service is busy** | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
 
 **Missing field.** If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
 

@@ -131,7 +131,7 @@ Why there are differences:
 
 ## How to run
 
-You need Java 17, Maven and an OpenAI API key.
+You need Java 17, Maven and an OpenAI API key. It does not work with Java 21 or newer.
 
 **1. Start the agent.**
 

@@ -13,8 +13,6 @@ Only the call to the LLM goes through GL. All differences in the code are listed
 | `pom.xml` | Changed |
 | `Main.astra` | One `//` line less |
 | `AbstractPlayer`, `BasicPlayer`, `Shared` | Exact copies |
-| `OpenAIPlayer`, `ReflectiveOpenAIPlayer`, `GeminiPlayer`, `ReflectiveGeminiPlayer`, `CoTPlayer`, `Dockerfile` | Not copied, because the game does not use them |
-| `DefensiveGeminiPlayer.astra` | Not needed, see part 5 below |
 
 `gl/` is made from the folder `astra-langchain4j/2llms/`. Both versions play on the game server of the original, `astra-langchain4j/server/`.
 
@@ -50,8 +48,16 @@ All lines not shown here are identical, including the prompts.
 **5. Set up the LLM**
 
 ```diff
+  DefensiveOpenAIPlayer.astra
 -         OpenAIAgent::!initialize("../api.key");
 -         // model.loadApiKeyFromFile("../api.key"); model.initialize("gpt-5.4-mini");
+
+  DefensiveGeminiPlayer.astra
+-         GeminiAgent::!initialize("../gem.key");
+-         // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-2.5-flash-lite");
+-         // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-3.5-flash-lite");
+
+  GL, one file for both
 +         +binding(gl.bind("p2", "openai", "gpt-4o-mini", "temperature=1.0"));
 +         // +binding(gl.bind("p2", "openai", "gpt-5.4-mini", "temperature=1.0"));
 +         // +binding(gl.bind("p2", "gemini", "gemini-2.5-flash-lite", "temperature=1.0"));
@@ -60,26 +66,16 @@ All lines not shown here are identical, including the prompts.
 
 **Temperature.** The default of GL is 0.2 ([ProviderConfig.java#L40](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L40)). The original sends none, so the default of OpenAI and Gemini applies, which is 1.0. So `gl.bind` sets 1.0 too.
 
-The original does not name `gpt-4o-mini`, because it is the default of its library ([OpenAI.java#L17](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L17)).
+The default model of the original is `gpt-4o-mini` ([OpenAI.java#L17](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L17)).
 
-The original uses Gemini in a separate player, `DefensiveGeminiPlayer.astra`, because an agent that extends `OpenAIAgent` can only use OpenAI. It asks the same questions, but also prints the prompt:
-
-```diff
--         GeminiAgent::!initialize("../gem.key");
--         // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-2.5-flash-lite");
--         // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-3.5-flash-lite");
-```
-
-The GL version does not need a second player, because the provider is set in `gl.bind`.
-
-**6. The rule needs the binding** \*
+**6. The rule needs the binding**
 
 ```diff
 -     rule +?location(int row, int column) : token(string token) & board(JsonNode board) {
 +     rule +?location(int row, int column) : token(string token) & board(JsonNode board) & binding(string bid) {
 ```
 
-\* The agent keeps the id of the LLM, which `gl.bind` returns, as the belief `binding`. This rule reads the id from that belief and passes it to `gl.call`, so that GL knows which LLM to ask. The original does not need this, because its agent extends `OpenAIAgent`, whose module `model` remembers the LLM.
+`gl.call` needs the id that `gl.bind` returns.
 
 **7. Ask for a move**
 
@@ -104,14 +100,12 @@ The GL version does not need a second player, because the provider is set in `gl
 
 GL holds the answer as a candidate and checks only that the requested fields are there. If a field is missing, `gl.accept` fails and the agent does not use the answer.
 
-**8. The rule needs the binding** \*
+**8. The rule needs the binding**
 
 ```diff
 -     rule +?loosable(JsonNode board, string token) {
 +     rule +?loosable(JsonNode board, string token) : binding(string bid) {
 ```
-
-\* The agent keeps the id of the LLM, which `gl.bind` returns, as the belief `binding`. This rule reads the id from that belief and passes it to `gl.call`, so that GL knows which LLM to ask. The original does not need this, because its agent extends `OpenAIAgent`, whose module `model` remembers the LLM.
 
 **9. Ask "Can I lose the game?"**
 
@@ -134,8 +128,6 @@ GL holds the answer as a candidate and checks only that the requested fields are
 -         // system.createAgent(o, "DefensiveGeminiPlayer");
 ```
 
-This line starts the Gemini player of the original.
-
 ## `pom.xml`
 
 ```diff
@@ -150,36 +142,18 @@ This line starts the Gemini player of the original.
 
 | | astra-langchain4j | With GL | Can it change the result? |
 |---|---|---|---|
-| **1. What the LLM receives** \* | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L46](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L46)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L49-L50](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L49-L50)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
-| **2. Answer format it can read** \* | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L51-L55](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L51-L55)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `x` and `y`<br>[DefensiveOpenAIPlayer.astra#L49-L54](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L49-L54)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
-| **3. "Can I lose the game?"** \* | Takes the `NO` out of `**Result NO**`<br>[DefensiveOpenAIPlayer.astra#L71-L75](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L71-L75) | Needs exactly `NO`<br>[DefensiveOpenAIPlayer.astra#L68-L74](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L68-L74) | Yes, it can lead to a different next question |
-| **4. Service is busy** \* | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
-
-The links show the OpenAI classes. The same differences apply with Gemini.
-
-Why there are differences:
-
-\* **1.** GL checks the answer by the names of its fields. So it adds instructions to every prompt that ask the LLM for JSON with these fields. The original has no such check, so its library sends the prompt as it is.
-
-\* **2.** The original takes the answer out of the text of the LLM with a text template. GL reads the fields of the JSON that it asked for.
-
-\* **3.** The template of the original takes only the word out of `**Result NO**`. GL gives the agent the whole field `answer`. The prompt is kept from the original and still asks for `**Result <answer>**`, while GL asks for JSON. So the LLM may put the whole text `**Result NO**` in the field.
-
-\* **4.** Neither agent sets the number of retries. Each version uses the default of its library, `langchain4j` in the original and GL 0.2.7 in the version with GL.
+| **1. What the LLM receives** | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L46](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L46)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L49-L50](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L49-L50)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
+| **2. Answer format it can read** | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L51-L55](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L51-L55)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `x` and `y`<br>[DefensiveOpenAIPlayer.astra#L49-L54](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L49-L54)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
+| **3. "Can I lose the game?"** | Takes the `NO` out of `**Result NO**`<br>[DefensiveOpenAIPlayer.astra#L71-L75](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L71-L75) | Needs exactly `NO`<br>[DefensiveOpenAIPlayer.astra#L68-L74](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L68-L74) | Yes, it can lead to a different next question |
+| **4. Service is busy** | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
 
 **Missing field.** If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
 
 **Bad moves.** A bad move that has `x` and `y` is still played, as in the original.
 
-**Connection.** The original waits up to 15 seconds to connect to OpenAI and up to 60 to Gemini, GL up to 30 to both. Both wait up to 60 seconds for the answer, except the original with Gemini, which has no limit.
-
 ## How to run
 
-**What you need**
-
-- JDK 17 or newer
-- Maven
-- An OpenAI API key, and a Gemini API key for the Gemini models
+JDK 17 or newer, Maven and the API keys.
 
 All paths below start from this folder.
 
@@ -189,18 +163,6 @@ All paths below start from this folder.
 |---|---|---|
 | `astra-langchain4j` | File `astra-langchain4j/2llms/api.key` | File `astra-langchain4j/2llms/gem.key` |
 | `gl` | Environment variable `OPENAI_API_KEY` | Environment variable `GEMINI_API_KEY` |
-
-For `gl`:
-
-```powershell
-# Windows PowerShell
-$env:OPENAI_API_KEY = "your-key"
-```
-
-```bash
-# Linux and macOS
-export OPENAI_API_KEY="your-key"
-```
 
 **2. Start the game server** in a first terminal, on port 8080.
 
@@ -225,14 +187,6 @@ cd gl
 mvn compile astra:deploy
 ```
 
-**4. Read the output.** `p1` plays X and always takes the first empty cell, without an LLM. `p2` plays O and asks the LLM.
-
-| Output | Meaning |
-|---|---|
-| `[p2] Losable? YES` | The answer of the LLM to "Can I lose the game?" |
-| `[p2] Selection: (1/1)` | The move, as row/column, starting from 0 |
-| `FAILED:` and a number | The server refused the move, for example because the cell is taken |
-
 ## Models
 
 Each version will be tested with these four models:
@@ -241,5 +195,3 @@ Each version will be tested with these four models:
 2. `gpt-5.4-mini` (OpenAI)
 3. `gemini-2.5-flash-lite` (Google)
 4. `gemini-3.5-flash-lite` (Google)
-
-In the code, the lines for models 2 to 4 start with `//`.

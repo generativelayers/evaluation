@@ -3,7 +3,7 @@
 - [`astra-langchain4j/`](astra-langchain4j): the original by Rem Collier, unchanged, from [tic-tac-toe](https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe), commit `4c4e606`.
 - [`gl/`](gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
 
-The GL version does the same as the original. Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
+Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
 
 ## Files
 
@@ -18,7 +18,7 @@ The GL version does the same as the original. Only the call to the LLM goes thro
 
 ## `DefensiveOpenAIPlayer.astra`
 
-These are all the changed lines. Every other line is identical, including the prompts.
+All lines not shown here are identical, including the prompts.
 
 **1. Import of the original LLM agent**
 
@@ -122,33 +122,27 @@ GL holds the answer as a candidate and checks only that the requested fields are
 
 | | astra-langchain4j | With GL | Can it change the result? |
 |---|---|---|---|
-| **What the LLM receives** | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L45](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L45)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L46-L47](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L46-L47)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
-| **Answer format it can read** | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L50-L54](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L50-L54)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `x` and `y`<br>[DefensiveOpenAIPlayer.astra#L46-L51](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L46-L51)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
-| **"Can I lose the game?"** | Takes the `NO` out of `**Result NO**`<br>[DefensiveOpenAIPlayer.astra#L70-L74](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L70-L74) | Needs exactly `NO`<br>[DefensiveOpenAIPlayer.astra#L65-L71](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L65-L71) | Yes, it can lead to a different next question |
-| **Service is busy** | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
+| **1. What the LLM receives** \* | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L45](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L45)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L46-L47](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L46-L47)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
+| **2. Answer format it can read** \* | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L50-L54](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L50-L54)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `x` and `y`<br>[DefensiveOpenAIPlayer.astra#L46-L51](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L46-L51)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
+| **3. "Can I lose the game?"** \* | Takes the `NO` out of `**Result NO**`<br>[DefensiveOpenAIPlayer.astra#L70-L74](astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L70-L74) | Needs exactly `NO`<br>[DefensiveOpenAIPlayer.astra#L65-L71](gl/src/main/astra/DefensiveOpenAIPlayer.astra#L65-L71) | Yes, it can lead to a different next question |
+| **4. Service is busy** \* | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
 
-**Prompt.** The original sends the prompt alone, as one message. GL sends this message before it:
+Why there are differences:
 
-````text
-You are a structured data extraction tool for a BDI agent system. You MUST respond strictly in valid JSON format. Do NOT include any conversational introduction, explanation, or markdown formatting (do not wrap in ```json). Output ONLY the raw JSON string. Always keep the exact same keys as the JSON schema.
+\* **1.** GL checks the answer by the names of its fields. So it adds instructions to every prompt that ask the LLM for JSON with these fields. The original has no such check, so its library sends the prompt as it is.
 
-JSON schema: { "x": null, "y": null }
-````
+\* **2.** The original takes the answer out of the text of the LLM with a text template. GL reads the fields of the JSON that it asked for.
 
-It also puts `Input: ` before the prompt and `JSON Response:` after it.
+\* **3.** The template of the original takes only the word out of `**Result NO**`. GL gives the agent the whole field `answer`. The prompt is kept from the original and still asks for `**Result <answer>**`, while GL asks for JSON. So the LLM may put the whole text `**Result NO**` in the field.
 
-For the question "Can I lose the game?" the schema is `{ "answer": null }`.
+\* **4.** Neither agent sets the number of retries. Each version uses the default of its library, `langchain4j` in the original and GL 0.2.7 in the version with GL.
 
 **API key.** The original reads it from the file `../api.key`. GL reads it from the environment variable `OPENAI_API_KEY`.
 
 **Temperature.** The original sends none, so the default of OpenAI applies. GL always sends one, so it is set to 1.0.
 
-**Reading the answer.** The original finds the move in the text `**Play O at 1, 2**` and the answer in `**Result YES**`. GL reads them from the JSON fields `x`, `y` and `answer`. If `answer` holds the whole text `**Result NO**`, the agent does not see it as `NO`.
+**Missing field.** If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
 
-**Missing fields.** A move without `x` or `y` is not accepted and not played, and the game stops there. If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
-
-**Bad moves.** GL does not check whether a move is good. A bad move that has `x` and `y` is still played, as in the original.
-
-**Retries.** The original uses the default of its library, at most 2 retries. GL tries again only when the service answers "too many requests" (HTTP 429), up to 4 times, after 15, 30, 45 and 60 seconds.
+**Bad moves.** A bad move that has `x` and `y` is still played, as in the original.
 
 **Connection.** The original waits up to 15 seconds to connect, GL up to 30. Both wait up to 60 seconds for the answer.

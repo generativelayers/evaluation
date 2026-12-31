@@ -146,3 +146,30 @@ Why there are differences:
 **Bad moves.** A bad move that has `x` and `y` is still played, as in the original.
 
 **Connection.** The original waits up to 15 seconds to connect, GL up to 30. Both wait up to 60 seconds for the answer.
+
+## How to run
+
+You need Java, Maven and an OpenAI API key.
+
+**1. Start the server.** Both versions use the same one.
+
+```
+cd astra-langchain4j/server
+mvn compile spring-boot:run
+```
+
+**2. Start the agents** in a second terminal.
+
+`astra-langchain4j`: save the key in the file `astra-langchain4j/2llms/api.key`, then:
+
+```
+cd astra-langchain4j/2llms
+mvn compile astra:deploy
+```
+
+`gl`: put the key in the environment variable `OPENAI_API_KEY`, then:
+
+```
+cd gl
+mvn compile astra:deploy
+```

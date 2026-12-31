@@ -128,3 +128,25 @@ Why there are differences:
 **Bad plans.** A bad plan that has the field `actions` is still carried out, as in the original.
 
 **Connection.** The original waits up to 15 seconds to connect, GL up to 30. Both wait up to 60 seconds for the answer.
+
+## How to run
+
+You need Java 17, Maven and an OpenAI API key.
+
+**1. Start the agent.**
+
+`astra-langchain4j`: save the key in the file `astra-langchain4j/api.key`, then:
+
+```
+cd astra-langchain4j
+mvn
+```
+
+`gl`: put the key in the environment variable `OPENAI_API_KEY`, then:
+
+```
+cd gl
+mvn
+```
+
+**2. Add the blocks.** In the window that opens, press `New Block` three times. The agent then builds the tower.

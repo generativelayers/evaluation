@@ -39,7 +39,7 @@ TTT = {"original": CASES / "tic-tac-toe/astra-langchain4j/2llms", "with GL": CAS
 TOWER = {"original": CASES / "towerworld/astra-langchain4j", "with GL": CASES / "towerworld/gl"}
 TOWER_TASK = {"blocks": ["a", "b", "c"], "initial_on": {"a": "table", "b": "table", "c": "table"},
               "initial_holding": None, "target_tower": ["a", "b", "c"]}
-MODELS = ["gpt-4o-mini", "gpt-5.4-mini", "gpt-6-luna", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
+MODELS = ["gpt-4o-mini", "gpt-5.4-mini", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
 SERVICE_ERROR = re.compile(r"dev\.langchain4j\.exception\.\w+|HttpException|HTTP error \(\d+\)|\w*Timeout\w*Exception|"
                            r"UnknownHostException|ConnectException|GL_NO_CANDIDATE")
 

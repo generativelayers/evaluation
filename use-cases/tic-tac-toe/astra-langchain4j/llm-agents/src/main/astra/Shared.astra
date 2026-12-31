@@ -1,0 +1,14 @@
+agent Shared {
+    types game {
+        formula configure(string, string, string);
+        formula configured(string, string);
+        formula opponent(string);
+        formula token(string);
+        formula location(int,int,string);
+        formula winner(string);
+        formula move();
+        formula ready();
+    }
+
+
+}

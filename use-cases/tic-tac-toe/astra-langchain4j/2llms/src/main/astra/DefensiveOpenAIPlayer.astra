@@ -14,6 +14,8 @@ agent DefensiveOpenAIPlayer extends OpenAIAgent, AbstractPlayer {
 
     rule +!initializeLLM() {
         OpenAIAgent::!initialize("../api.key");
+        // model.loadApiKeyFromFile("../api.key"); model.initialize("gpt-5.4-mini");
+        // model.loadApiKeyFromFile("../api.key"); model.initialize("gpt-6-luna");
     }
 
     rule +?location(int row, int column) : token(string token) & board(JsonNode board) {

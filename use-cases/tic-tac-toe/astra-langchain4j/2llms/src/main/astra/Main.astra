@@ -50,6 +50,7 @@ agent Main extends mams.MAMSAgent,Shared {
         system.createAgent(o, "DefensiveOpenAIPlayer");
         // system.createAgent(o, "ReflectiveOpenAIPlayer");
         // system.createAgent(o, "OpenAIPlayer");
+        // system.createAgent(o, "DefensiveGeminiPlayer");
         send(inform, o, configure("O", x, _href));        
         +configuring("O", o, _href);
         wait(~configuring("O", o, _href));

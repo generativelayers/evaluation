@@ -17,6 +17,7 @@ import re
 import shutil
 import socket
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -196,8 +197,19 @@ class Game:
         """Ends when the agents exit, when finished(), or when nothing happens for quiet seconds.
         While the LLM is asked it waits up to 180 seconds, and after an error up to 75: GL tries again after at most 60."""
         log, before = self.work / "output.log", len(self.calls.read_text(encoding="utf-8").splitlines())
-        with log.open("wb") as file:
-            process = psutil.Popen(command, cwd=self.projects[version] / "target", env=self.env, stdout=file, stderr=subprocess.STDOUT)
+        log.write_bytes(b"")
+        process = psutil.Popen(command, cwd=self.projects[version] / "target", env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        output, times = [], []  # each line, and when it was printed
+
+        def save_output():
+            with log.open("ab", buffering=0) as file:
+                for line in process.stdout:
+                    times.append(round(time.time(), 6))
+                    output.append(line.decode("utf-8", "replace").rstrip("\r\n"))
+                    file.write(line)
+
+        printing = threading.Thread(target=save_output, daemon=True)
+        printing.start()
         self.started.append(process)
         read = lambda: [json.loads(line) for line in self.calls.read_text(encoding="utf-8").splitlines(True)[before:] if line.endswith("\n")]
         start = changed = time.time()
@@ -226,14 +238,15 @@ class Game:
                 ask_to_stop.touch()
         stop(process)
         self.started.remove(process)
+        printing.join(5)
         if seconds is None:  # it ended by itself
             time.sleep(0.2)
             seconds = changed - start
             events = read()
         # When we end it, the last question may be cut off: only what came before counts
         return {"seconds": round(seconds, 2), "memory_mb": round(memory / 2**20),
-                "calls": [{k: e[k] for k in ("status", "seconds", "to", "request", "response")} for e in events if e["event"] == "answer"],
-                "output": log.read_text(encoding="utf-8", errors="replace").splitlines(),
+                "calls": [{k: e[k] for k in ("status", "seconds", "asked", "answered", "to", "request", "response")} for e in events if e["event"] == "answer"],
+                "output": output, "output_times": times,
                 "records": self.records.read_text(encoding="utf-8").splitlines() if self.records.exists() else [], "hung": hung}
 
 

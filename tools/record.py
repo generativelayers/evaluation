@@ -29,12 +29,13 @@ def request(flow: http.HTTPFlow):
 def response(flow: http.HTTPFlow):
     write(event="answer", id=flow.id, status=flow.response.status_code,
           seconds=round(flow.response.timestamp_end - flow.request.timestamp_start, 3),
+          asked=flow.request.timestamp_start, answered=flow.response.timestamp_end,
           to=flow.request.host + flow.request.path.split("?")[0],
           request=flow.request.text, response=flow.response.text)
 
 
 def error(flow: http.HTTPFlow):
-    write(event="answer", id=flow.id, status=0, seconds=0, to=flow.request.host, request=flow.request.text, response=str(flow.error))
+    write(event="answer", id=flow.id, status=0, seconds=0, asked=0, answered=0, to=flow.request.host, request=flow.request.text, response=str(flow.error))
 
 
 def stand_in(body):

@@ -48,7 +48,10 @@ public class GlRecords {
         List<String> lines = new ArrayList<>();
         for (Candidate c : candidates) {
             StringBuilder line = new StringBuilder(gl.explain(c.candidateId()).replace('\t', ' '));
-            stores.results().get(c.sourceResultId()).ifPresent(r -> line.append('\t').append(gl.explain(r.traceId()).replace('\t', ' ')));
+            stores.results().get(c.sourceResultId()).ifPresent(r -> {
+                line.append('\t').append(gl.explain(r.traceId()).replace('\t', ' '));
+                stores.blobs().get(r.promptBlobId()).ifPresent(b -> line.append("\ttype=question;timestamp=").append(b.createdAt()));
+            });
             for (Decision d : stores.decisions().forCandidate(c.candidateId())) {
                 line.append('\t').append(gl.explain(d.decisionId()).replace('\t', ' '));
             }

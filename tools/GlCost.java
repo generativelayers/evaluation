@@ -6,7 +6,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,10 +21,10 @@ import gl.model.ProviderOutput;
 import gl.model.ResourceRequest;
 
 /**
- * GL's own time and memory for each answer, with the saved questions and answers. The LLM is not asked again.
+ * GL's own memory for each answer, with the saved questions and answers. The LLM is not asked again.
  * Only the sending is left out: Saved does the same steps as AbstractHttpProvider.generate, with GL's own methods.
  *
- * java GlCost first|time|memory ANSWERS.json
+ * java GlCost ANSWERS.json
  */
 public class GlCost {
     private static String saved; // the saved answer that comes instead of the LLM
@@ -90,45 +89,25 @@ public class GlCost {
 
     public static void main(String[] args) throws Exception {
         List<Answer> answers = new java.util.ArrayList<>();
-        for (JsonNode n : new ObjectMapper().readTree(new File(args[1]))) {
+        for (JsonNode n : new ObjectMapper().readTree(new File(args[0]))) {
             answers.add(new Answer(n.get("provider").asText(), n.get("model").asText(), n.get("config").asText(), n.get("prompt").asText(),
                     n.get("context").asText(), n.get("fields").asText(), n.get("request").asText(), n.get("response").asText()));
         }
         ProviderRegistry.register("saved-openai", c -> new Saved(new ChatCompletionsProvider(c.with("provider", "openai"))));
         ProviderRegistry.register("saved-gemini", c -> new Saved(new GeminiProvider(c.with("provider", "gemini"))));
 
-        if (args[0].equals("first")) { // the first answer in a new Java program
-            GlCost cost = new GlCost(answers.get(0));
-            Answer a = answers.get(0).copy();
-            long start = System.nanoTime();
-            cost.use(a);
-            System.out.println("RESULT " + (System.nanoTime() - start) / 1000.0);
-        } else if (args[0].equals("time")) { // the later answers: the middle value, after a warm-up
-            int n = 20000;
-            long[] times = new long[n];
-            GlCost cost = null;
-            for (int i = 0; i < 2 * n; i++) {
-                if (i % 10 == 0) cost = new GlCost(answers.get(0)); // a game has only a few answers
-                Answer a = answers.get(i % answers.size()).copy();
-                long start = System.nanoTime();
-                cost.use(a);
-                if (i >= n) times[i - n] = System.nanoTime() - start;
-            }
-            Arrays.sort(times);
-            System.out.println("RESULT " + times[n / 2] / 1000.0);
-        } else { // the bytes that GL still keeps after each answer
-            int n = Math.max(1, 5000 / answers.size()) * answers.size();
-            GlCost cost = new GlCost(answers.get(0));
-            for (Answer a : answers) {
-                cost.use(a.copy());
-                if (!asked.equals(a.request)) throw new IllegalStateException("Not the saved question: " + asked);
-            }
-            saved = asked = null;
-            long before = usedMemory();
-            for (int i = 0; i < n; i++) cost.use(answers.get(i % answers.size()).copy());
-            saved = asked = null;
-            System.out.println("RESULT " + (usedMemory() - before) / (double) n);
-            if (!cost.gl.knowledge("agent").isEmpty()) return; // keeps GL in memory until here
+        // the bytes that GL still keeps after each answer
+        int n = Math.max(1, 5000 / answers.size()) * answers.size();
+        GlCost cost = new GlCost(answers.get(0));
+        for (Answer a : answers) {
+            cost.use(a.copy());
+            if (!asked.equals(a.request)) throw new IllegalStateException("Not the saved question: " + asked);
         }
+        saved = asked = null;
+        long before = usedMemory();
+        for (int i = 0; i < n; i++) cost.use(answers.get(i % answers.size()).copy());
+        saved = asked = null;
+        System.out.println("RESULT " + (usedMemory() - before) / (double) n);
+        if (!cost.gl.knowledge("agent").isEmpty()) return; // keeps GL in memory until here
     }
 }

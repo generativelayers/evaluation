@@ -7,9 +7,11 @@
 import json
 import re
 import sys
+from datetime import datetime
+from itertools import combinations
 from math import comb, sqrt
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 HERE = Path(__file__).resolve().parent
 VERSIONS = ["astra-langchain4j", "gl", "gl-proper", "gl-with-check"]  # gl-proper: Tic-Tac-Toe, gl-with-check: Towerworld
@@ -46,6 +48,31 @@ def records(run):
                for line in lines[:asked])
     return {"GL records: accepted": accepted, "GL records: rejected": rejected, "GL records: not decided": len(status) - accepted - rejected,
             "Answers without a full GL record": asked - full}
+
+
+def seconds(time):
+    """A time stamp of GL, such as 2026-12-31T15:55:54.4918632Z, in seconds."""
+    day, _, part = time.rstrip("Z").partition(".")
+    return datetime.fromisoformat(f"{day}+00:00").timestamp() + float(f"0.{part or 0}")
+
+
+def steps(run, done):
+    """How long each step took, in ms, from the times noted when it happened. done: the lines that end the last step."""
+    calls = [c for c in run["calls"] if c["status"] == 200]
+    found = {"GL: question ready to sent, first": [], "GL: question ready to sent, later": [],
+             "GL: answer to form checked": [], "GL: form checked to decision": [], "Answer to action or reject": []}
+    for i, line in enumerate(run["records"][:len(calls)]):
+        at = {kind: seconds(time) for kind, time in re.findall(r"\ttype=(question|trace|decision);[^\t]*?timestamp=([\d:.T-]+Z)", line)}
+        found["GL: question ready to sent, " + ("later" if i else "first")].append(calls[i]["asked"] - at["question"])
+        found["GL: answer to form checked"].append(at["trace"] - calls[i]["answered"])
+        if "decision" in at:
+            found["GL: form checked to decision"].append(at["decision"] - at["trace"])
+    ends = [time for time, line in zip(run["output_times"], run["output"]) if re.match(done, line)]
+    for call, following in zip(calls, [*calls[1:], None]):
+        end = next((t for t in ends if t >= call["answered"] and (not following or t <= following["asked"])), None)
+        if end:
+            found["Answer to action or reject"].append(end - call["answered"])
+    return found
 
 
 def total(values):
@@ -155,7 +182,7 @@ def fisher(a, n, b, m):
     return min(1, sum(p for p in map(chance, range(max(0, a + b - m), min(n, a + b) + 1)) if p <= seen * (1 + 1e-9)))
 
 
-def show(game, judge, main):
+def show(game, judge, main, done):
     for file in sorted((HERE / ("test" if "--test" in sys.argv else "results")).glob(f"{game}_*.jsonl")):
         lines = [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()]
         table, mains = {}, {}
@@ -165,10 +192,13 @@ def show(game, judge, main):
                 continue
             judged, llm = [judge(r) for r in runs], [sum(c["seconds"] for c in r["calls"]) for r in runs]
             mains[version] = (sum(j["main"] for j in judged), len(runs))
+            took = [steps(r, done) for r in runs]
+            took = {f"{step} (ms)": [1000 * t for s in took for t in s[step]] for step in took[0]}
             table[version] = {"Runs": len(runs), **{k: total([j[k] for j in judged]) for k in judged[0] if k != "main"},
                               main: interval(*mains[version]), "LLM calls for each run": f"{mean(len(r['calls']) for r in runs):.2f}",
                               "Tokens for each run": f"{mean(sum(tokens(c) for c in r['calls'] if c['status'] == 200) for r in runs):.0f}",
                               "Seconds for each run": f"{mean(r['seconds'] for r in runs):.2f}", "of which the LLM": f"{mean(llm):.2f}",
+                              **{step: f"{median(times):.1f}" if times else "-" for step, times in took.items()},
                               "Peak memory (MB)": f"{mean(r['memory_mb'] for r in runs):.0f}",
                               "Service errors": sum(r["version"] == version and r["service_error"] for r in lines)}
         if not table:
@@ -176,11 +206,11 @@ def show(game, judge, main):
         print(f"\n## {game}, {file.stem.split('_', 1)[1]}\n\n| | " + " | ".join(table) + " |\n|---|" + "---:|" * len(table))
         for row in next(iter(table.values())):
             print(f"| {row} | " + " | ".join(str(t[row]) for t in table.values()) + " |")
-        for one, two in zip(list(mains), list(mains)[1:]):
+        for one, two in combinations(mains, 2):
             print(f"\n{main}, {one} and {two}: p = {fisher(*mains[one], *mains[two]):.3f}")
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    show("ttt", ttt, "Games with a bad move played (95%)")
-    show("tower", tower, "Towers built (95%)")
+    show("ttt", ttt, "Games with a bad move played (95%)", r"\[p2\] (Selection|.* - REJECTED)")
+    show("tower", tower, "Towers built (95%)", r"\[main\] action:")

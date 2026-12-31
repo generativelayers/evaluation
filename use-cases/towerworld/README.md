@@ -145,9 +145,9 @@ Why there are differences:
 
 **What you need**
 
-- JDK 17. It does not work with Java 21 or newer: the agent never asks the LLM and shows no error. `mvn -v` shows which Java Maven uses. If it is another one, set `JAVA_HOME` to your JDK 17.
+- JDK 17. It does not work with Java 21 or newer.
 - Maven
-- An OpenAI API key, and a Gemini API key only for the Gemini models
+- An OpenAI API key, and a Gemini API key for the Gemini models
 
 All paths below start from this folder.
 
@@ -158,9 +158,7 @@ All paths below start from this folder.
 | `astra-langchain4j` | File `astra-langchain4j/api.key` | File `astra-langchain4j/gem.key` |
 | `gl` | Environment variable `OPENAI_API_KEY` | Environment variable `GEMINI_API_KEY` |
 
-For `astra-langchain4j`, create the file and write only the key in its first line.
-
-For `gl`, set the variable in the same terminal that will start the agent:
+For `gl`:
 
 ```powershell
 # Windows PowerShell
@@ -188,23 +186,15 @@ cd gl
 mvn
 ```
 
-**3. Add the blocks.** In the window that opens, press `New Block` three times, for the blocks a, b and c. After the third block, the agent asks the LLM for a plan and builds the tower.
-
-The program ends when the tower is built. To build again, repeat steps 2 and 3.
+**3. Add the blocks.** In the window that opens, press `New Block` three times. The agent then builds the tower.
 
 ## Models
 
 Each version will be tested with these four models:
 
-1. `gpt-4o-mini` (OpenAI), the default and the model of the original. OpenAI shuts this model down on 14 January 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)). After that date, use another one.
+1. `gpt-4o-mini` (OpenAI), the model of the original
 2. `gpt-5.4-mini` (OpenAI)
 3. `gemini-2.5-flash-lite` (Google)
 4. `gemini-3.5-flash-lite` (Google)
 
-In the code, the lines for models 2 to 4 start with `//`. To use another model, put `//` before the active line and remove it from the line you want:
-
-| Version | Models | File and line |
-|---|---|---|
-| `astra-langchain4j` | OpenAI | `Main.astra`: the `initialize` lines |
-| `astra-langchain4j` | Gemini | `Main.astra`: the `import`, `agent Main` and `initialize` lines |
-| `gl` | All | `Main.astra`: the `gl.bind` lines |
+In the code, the lines for models 2 to 4 start with `//`.

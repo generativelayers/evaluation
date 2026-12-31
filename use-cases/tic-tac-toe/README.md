@@ -177,9 +177,9 @@ Why there are differences:
 
 **What you need**
 
-- JDK 17 or newer (tested with 17 and 25)
+- JDK 17 or newer
 - Maven
-- An OpenAI API key, and a Gemini API key only for the Gemini models
+- An OpenAI API key, and a Gemini API key for the Gemini models
 
 All paths below start from this folder.
 
@@ -190,9 +190,7 @@ All paths below start from this folder.
 | `astra-langchain4j` | File `astra-langchain4j/2llms/api.key` | File `astra-langchain4j/2llms/gem.key` |
 | `gl` | Environment variable `OPENAI_API_KEY` | Environment variable `GEMINI_API_KEY` |
 
-For `astra-langchain4j`, create the file and write only the key in its first line.
-
-For `gl`, set the variable in the same terminal that will start the agents:
+For `gl`:
 
 ```powershell
 # Windows PowerShell
@@ -204,14 +202,14 @@ $env:OPENAI_API_KEY = "your-key"
 export OPENAI_API_KEY="your-key"
 ```
 
-**2. Start the game server** in a first terminal, on port 8080. It is ready when it prints `Started Application`.
+**2. Start the game server** in a first terminal, on port 8080.
 
 ```bash
 cd astra-langchain4j/server
 mvn compile spring-boot:run
 ```
 
-**3. Start the agents** in a second terminal. Run one version at a time, because both use port 9000.
+**3. Start the agents** in a second terminal. Run one version at a time.
 
 `astra-langchain4j`:
 
@@ -235,21 +233,13 @@ mvn compile astra:deploy
 | `[p2] Selection: (1/1)` | The move, as row/column, starting from 0 |
 | `FAILED:` and a number | The server refused the move, for example because the cell is taken |
 
-To play again, repeat only step 3.
-
 ## Models
 
 Each version will be tested with these four models:
 
-1. `gpt-4o-mini` (OpenAI), the default and the model of the original. OpenAI shuts this model down on 14 January 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)). After that date, use another one.
+1. `gpt-4o-mini` (OpenAI), the model of the original
 2. `gpt-5.4-mini` (OpenAI)
 3. `gemini-2.5-flash-lite` (Google)
 4. `gemini-3.5-flash-lite` (Google)
 
-In the code, the lines for models 2 to 4 start with `//`. To use another model, put `//` before the active line and remove it from the line you want:
-
-| Version | Models | File and line |
-|---|---|---|
-| `astra-langchain4j` | OpenAI | `DefensiveOpenAIPlayer.astra`: the `initialize` lines |
-| `astra-langchain4j` | Gemini | `Main.astra`: the `createAgent(o, ...)` lines, and `DefensiveGeminiPlayer.astra`: the `initialize` lines |
-| `gl` | All | `DefensiveOpenAIPlayer.astra`: the `gl.bind` lines |
+In the code, the lines for models 2 to 4 start with `//`.

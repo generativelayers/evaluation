@@ -1,10 +1,10 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-    <modelVersion>4.0.0</modelVersion>
-    <groupId>com.generativelayers.evaluation</groupId>
-    <artifactId>towerworld-gl</artifactId>
-    <version>0.2.7</version>
+		 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<groupId>astra.examples</groupId>
+	<artifactId>astra-eis-tower</artifactId>
+	<version>0.1.0</version>
 
     <parent>
         <groupId>com.astralanguage</groupId>
@@ -17,20 +17,19 @@
         <eis.groupId>eishub</eis.groupId>
         <eis.artifactId>tower</eis.artifactId>
         <eis.version>1.4.0</eis.version>
-        <maven.compiler.release>17</maven.compiler.release>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
-
+    
+    
     <repositories>
         <repository>
             <id>eishub-mvn-repo</id>
             <url>https://raw.github.com/eishub/mvn-repo/master</url>
         </repository>
-        <repository>
-            <id>mams-cartago</id>
-            <url>https://gitlab.com/api/v4/projects/19479774/packages/maven</url>
-        </repository>
-    </repositories>
+		<repository>
+    		<id>mams-cartago</id>
+    		<url>https://gitlab.com/api/v4/projects/19479774/packages/maven</url>
+  		</repository>
+	</repositories>
 
     <dependencies>
         <dependency>
@@ -49,8 +48,9 @@
             <version>0.2.7</version>
         </dependency>
     </dependencies>
-
+    
     <build>
+        <defaultGoal>clean compile dependency:copy-dependencies astra:deploy</defaultGoal>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

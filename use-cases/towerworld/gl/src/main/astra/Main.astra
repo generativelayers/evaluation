@@ -2,13 +2,12 @@ import astra.langchain4j.*;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * The original Towerworld agent with Generative Layers. It asks the LLM the same question,
- * but holds the answer as a GL candidate, checks the whole plan against its beliefs and
- * the target, and only executes a plan that it has accepted.
+ * Example Agent Program written in the Practical Reasoning Programming Style
  */
-agent Main {
+agent Main { 
     module gl.astra.GL gl;
-    module PlanCheck pc;
+    module Question question;
+    module Strings strings;
     module Console C; 
     module EIS ei; 
     module Templater templater;
@@ -46,7 +45,7 @@ agent Main {
     initial free(TABLE);
 
     rule +!main(list args) {
-        +binding(gl.bind("main", "groq", "openai/gpt-oss-120b", pc.bindConfig("temperature=0.0")));
+        +binding(gl.bind("main", "openai", "gpt-4o-mini", "temperature=0.0"));
 
         // Create & Store RAGModel...
         CompositeTemplate compositeTemplate = templater.createCompositeTemplate();
@@ -82,6 +81,8 @@ agent Main {
             
             Given the current state of the blocks, what sequence of actions should 
             be performed next to build the tower ${tower}?
+
+            Answer with only the list of actions defined using JSON.
         ");
         templater.addTemplate(compositeTemplate, promptTemplate);
         +template(compositeTemplate);
@@ -101,29 +102,15 @@ agent Main {
     rule +!tower(list L) : template(CompositeTemplate template) & binding(string bid) {
         templater.reset(template);
         templater.addBinding(template, "tower", P.toString(L));
+        string cid = gl.candidate(gl.call(bid, "tower", "llm.answer", "ANSWER", question.text(template), "actions", ""));
+        !deliberated(cid);
 
-        string rid = gl.call(bid, "tower", "llm.answer", "ANSWER", pc.message(template), "actions", "");
-        string cid = gl.candidate(rid);
+        // GL drops the quotes inside a list, so they are put back
+        string X = strings.replaceAll(gl.get(cid, "actions"), "[a-zA-Z0-9]+", "\"$0\"");
+        C.println(X);
 
-        // The current state of the blocks, as the agent believes it
-        string state = "";
-        foreach (on(string A, string B)) { state = state + A + ">" + B + ";"; }
-        foreach (holding(string H)) { state = state + H + ">" + GRIPPER + ";"; }
+        JsonNode node = converter.parse(X);
 
-        !decided(cid, pc.check(gl.get(cid, "__response_body"), state, L));
-    }
-
-    // The LLM service failed, so there is nothing to decide on
-    rule +!decided(string cid, string problem) : cid == "ERROR:no_candidate" {
-        C.println("GL_NO_CANDIDATE");
-    }
-
-    // The plan builds the tower: accept it, then execute it
-    rule +!decided(string cid, string problem) : problem == "" & gl.decide(cid) == "ADMISSIBLE" {
-        gl.accept(cid, "every action is possible and the plan builds the tower");
-        C.println("GL_ACCEPTED: " + cid);
-
-        JsonNode node = converter.parse(pc.actions(gl.get(cid, "__response_body")));
         int i = 0;
         while (i < converter.length(node, "/")) {
             C.println("action: " + converter.getNode(node, "/["+i+"]"));
@@ -132,10 +119,17 @@ agent Main {
         }
     }
 
-    // Otherwise nothing is executed
-    rule +!decided(string cid, string problem) {
-        gl.reject(cid, "plan not usable: " + problem);
-        C.println("GL_REJECTED: " + problem);
+    // DECOMPOSITION: admissible > accept
+    rule +!deliberated(string cid) : gl.decide(cid) == "ADMISSIBLE" {
+        gl.accept(cid, "admissible output");
+        C.println("[TRACE] " + gl.explain(cid));
+    }
+
+    // DECOMPOSITION: not admissible > reject, so the answer is not used
+    rule +!deliberated(string cid) {
+        gl.reject(cid, "failed validation");
+        C.println("[TRACE] " + gl.explain(cid));
+        S.fail();
     }
 
     rule +!do(JsonNode node) : converter.compare(node, "action", "pickup") {

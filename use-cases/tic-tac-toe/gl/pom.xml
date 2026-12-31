@@ -1,10 +1,11 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
-    <modelVersion>4.0.0</modelVersion>
-    <groupId>com.generativelayers.evaluation</groupId>
-    <artifactId>ttt-gl</artifactId>
-    <version>0.2.7</version>
+		 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+	<modelVersion>4.0.0</modelVersion>
+	<groupId>mams-ucd</groupId>
+	<artifactId>agents</artifactId>
+	<version>0.1.1</version>
 
     <parent>
         <groupId>com.astralanguage</groupId>
@@ -13,18 +14,12 @@
         <relativePath/>
     </parent>
 
-    <properties>
-        <maven.compiler.release>17</maven.compiler.release>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <astra.main>Main</astra.main>
-    </properties>
-
-    <repositories>
-        <repository>
-            <id>mams-cartago</id>
-            <url>https://gitlab.com/api/v4/projects/19479774/packages/maven</url>
-        </repository>
-    </repositories>
+	<repositories>
+		<repository>
+    		<id>mams-cartago</id>
+    		<url>https://gitlab.com/api/v4/projects/19479774/packages/maven</url>
+  		</repository>
+	</repositories>
 
     <dependencies>
         <dependency>
@@ -43,4 +38,43 @@
             <version>0.2.7</version>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>1.5</version>
+                <executions>
+                 <execution>
+                  <phase>package</phase>
+                  <goals>
+                   <goal>shade</goal>
+                  </goals>
+                  <configuration>
+                   <shadedArtifactAttached>true</shadedArtifactAttached>
+                   <shadedClassifierName>allinone</shadedClassifierName>
+                   <artifactSet>
+                    <includes>
+                     <include>*:*</include>
+                    </includes>
+                   </artifactSet>
+                   <transformers>
+                     <transformer
+                      implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                      <resource>reference.conf</resource>
+                     </transformer>
+                     <transformer
+                      implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                      <manifestEntries>
+                       <Main-Class>Main</Main-Class>
+                      </manifestEntries>
+                     </transformer>
+                   </transformers>
+                  </configuration>
+                 </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

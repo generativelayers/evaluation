@@ -1,33 +1,37 @@
 #!/usr/bin/env python3
-"""Play the original games with each original and with its GL version.
+"""Play the original games with each unmodified original and with its GL version.
 
-    python tools/compare.py ttt   --runs 10
-    python tools/compare.py tower --runs 10
+    python tools/compare.py ttt   --model gpt-4o-mini --runs 200
+    python tools/compare.py tower --model gpt-4o-mini --runs 200
 
 ttt:   whole games on the original game server: BasicPlayer (X) against the LLM player (O).
 tower: the original task: build the tower a, b, c from three blocks on the table.
 
-Each version asks the LLM itself. This script passes the calls on to the LLM service and stores
-the answers in results/, so that finished runs can be shown again without the LLM.
+Every agent asks the LLM service itself, with the key in OPENAI_API_KEY or GEMINI_API_KEY. The agents
+run from copies in .cache/, in which only the model is replaced (see MODEL_CHANGES). For gpt-4o-mini,
+the model of the originals, nothing is replaced.
+
+What the agents print is stored in results/, and the table is made from it. Finished runs are not
+repeated: run the same command again to continue. Without --model, only the table is shown.
 """
 
 import argparse
 import json
 import os
+import re
+import shutil
 import socket
 import subprocess
 import sys
-import threading
 import time
 from collections import Counter
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from statistics import mean, stdev
 
 import psutil
 import requests
 
-from validators import evaluate_tower_response, evaluate_ttt_move, extract_ttt_move
+from validators import evaluate_tower_response, evaluate_ttt_move
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "use-cases"
@@ -35,98 +39,62 @@ TTT = {"original": CASES / "tic-tac-toe/astra-langchain4j/2llms", "with GL": CAS
 TOWER = {"original": CASES / "towerworld/astra-langchain4j", "with GL": CASES / "towerworld/gl"}
 TOWER_TASK = {"blocks": ["a", "b", "c"], "initial_on": {"a": "table", "b": "table", "c": "table"},
               "initial_holding": None, "target_tower": ["a", "b", "c"]}
+MODELS = ["gpt-4o-mini", "gpt-5.4-mini", "gpt-6-luna", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
+SERVICE_ERROR = re.compile(r"dev\.langchain4j\.exception\.\w+|HttpException|HTTP error \(\d+\)|\w*Timeout\w*Exception|"
+                           r"UnknownHostException|ConnectException|GL_NO_CANDIDATE")
 
 
-class Recorder(ThreadingHTTPServer):
-    """Passes the LLM calls of the agents on to the LLM service, and stores the answers."""
-
-    def __init__(self, path, args):
-        super().__init__(("127.0.0.1", 0), Handler)
-        self.path, self.args, self.stored = path, args, {}
-        self.url = f"http://127.0.0.1:{self.server_port}/v1"
-        if path.exists():
-            for line in path.read_text(encoding="utf-8").splitlines():
-                record = json.loads(line)
-                self.stored[record["version"], record["run"], record["question"]] = record
-        threading.Thread(target=self.serve_forever, daemon=True).start()
-
-    def handle_error(self, request, client_address):
-        pass  # the agents are stopped while they still have connections open
-
-    def start_run(self, version, run, board_url=None):
-        self.version, self.run, self.board_url = version, run, board_url
-        self.asked, self.error, self.llm_seconds = [], None, 0.0
-
-    def ask(self, request):
-        """The answer to one LLM call: the stored one, or else a new one from the LLM service."""
-        prompt = json.dumps(request["messages"])
-        kind = "loosable" if "Can I lose" in prompt else "move" if "tic-tac-toe" in prompt else "plan"
-        question = f"{kind} {1 + sum(r['question'].startswith(kind) for r in self.asked)}"
-        record = self.stored.get((self.version, self.run, question))
-        if record is None:
-            record = {"version": self.version, "run": self.run, "question": question}
-            if self.board_url:
-                record["board"] = requests.get(self.board_url, timeout=5).json()["board"]
-                if is_full(record["board"]):
-                    return None  # the game is over, but the player asks before it notices
-            record |= {"answer": self.call_llm(request), "model": self.args.model}
-            self.stored[self.version, self.run, question] = record
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as file:
-                file.write(json.dumps(record) + "\n")
-        self.asked.append(record)
-        return record["answer"]
-
-    def call_llm(self, request):
-        key = os.environ.get("GROQ_API_KEY")
-        if not key:
-            raise RuntimeError("GROQ_API_KEY is not set")
-        for _ in range(3):
-            reply = requests.post(self.args.endpoint, json={**request, "model": self.args.model},
-                                  headers={"Authorization": f"Bearer {key}"}, timeout=60)
-            if reply.status_code != 429:
-                break
-            time.sleep(min(float(reply.headers.get("retry-after", 5)) + 1, 15))  # the free limit per minute
-        reply.raise_for_status()
-        return reply.json()["choices"][0]["message"]["content"]
+# What is replaced in the copy of each agent to use another model: file -> [(text, replacement)]
+OPENAI_CHANGES = {
+    ("ttt", "original"): {"DefensiveOpenAIPlayer": [
+        ('OpenAIAgent::!initialize("../api.key");',
+         'model.loadApiKeyFromFile("../api.key"); model.initialize("MODEL");')]},
+    ("ttt", "with GL"): {"GLPlayer": [('"gpt-4o-mini"', '"MODEL"')]},
+    ("tower", "original"): {"Main": [
+        ('OpenAIAgent::!initialize("../api.key",[temperature(0.0)]);',
+         'model.loadApiKeyFromFile("../api.key"); model.initialize("MODEL",[temperature(0.0)]);')]},
+    ("tower", "with GL"): {"Main": [('"gpt-4o-mini"', '"MODEL"')]},
+}
+# The Gemini agents of the library cannot set the temperature, so the default of Gemini (1.0) applies
+GEMINI_CHANGES = {
+    ("ttt", "original"): {
+        "Main": [('system.createAgent(o, "DefensiveOpenAIPlayer");', 'system.createAgent(o, "DefensiveGeminiPlayer");')],
+        "DefensiveGeminiPlayer": [
+            ('GeminiAgent::!initialize("../gem.key");',
+             'model.loadApiKeyFromFile("../gem.key"); model.initialize("MODEL");')]},
+    ("ttt", "with GL"): {"GLPlayer": [('"openai", "gpt-4o-mini"', '"gemini", "MODEL"')]},
+    ("tower", "original"): {"Main": [
+        ("import astra.langchain4j.OpenAIAgent;", "import astra.langchain4j.GeminiAgent;"),
+        ("agent Main extends OpenAIAgent {", "agent Main extends GeminiAgent {"),
+        ('OpenAIAgent::!initialize("../api.key",[temperature(0.0)]);',
+         'model.loadApiKeyFromFile("../gem.key"); model.initialize("MODEL");')]},
+    ("tower", "with GL"): {"Main": [('"openai", "gpt-4o-mini", "temperature=0.0"', '"gemini", "MODEL", "temperature=1.0"')]},
+}
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def do_POST(self):
-        recorder, start = self.server, time.time()
-        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        try:
-            message, status = {"role": "assistant", "content": recorder.ask(request) or ""}, 200
-            body = {"id": "1", "object": "chat.completion", "created": 0, "model": recorder.args.model,
-                    "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}}
-        except Exception as error:
-            recorder.error, status, body = str(error), 400, {"error": {"message": "no answer"}}
-        recorder.llm_seconds += time.time() - start
-        data = json.dumps(body).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-
-def is_full(board):
-    return all(cell for row in board for cell in row)
-
-
-def cache(project):
-    folder = ROOT / ".cache" / "_".join(project.relative_to(ROOT).parts)
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
+def copy_for(game, version, model):
+    """A copy of the project of one version, in which only the model is replaced."""
+    source = {"ttt": TTT, "tower": TOWER}[game][version]
+    copy = ROOT / ".cache" / model / game / version.replace(" ", "-") / "project"
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(source, copy, ignore=shutil.ignore_patterns("target", "*.key"))
+    if model != "gpt-4o-mini":
+        changes = GEMINI_CHANGES if model.startswith("gemini") else OPENAI_CHANGES
+        for name, replacements in changes[game, version].items():
+            file = copy / f"src/main/astra/{name}.astra"
+            text = file.read_text(encoding="utf-8")
+            for old, new in replacements:
+                if text.count(old) != 1:
+                    raise SystemExit(f"{file}: expected once: {old}")
+                text = text.replace(old, new.replace("MODEL", model))
+            file.write_text(text, encoding="utf-8")
+    return copy
 
 
 def build(project, java_home=None):
     """Build a project with Maven and return its classpath."""
-    cp_file = cache(project) / "classpath.txt"
+    cp_file = project / "target/classpath.txt"
+    cp_file.parent.mkdir(exist_ok=True)
     goals = ["compile", "dependency:build-classpath", f"-Dmdep.outputFile={cp_file}"]
     env = dict(os.environ)
     if java_home:
@@ -146,141 +114,197 @@ def jdk17():
     raise SystemExit("JDK 17 not found: set JDK17_HOME")
 
 
-def run_agents(recorder, command, project, timeout, finished):
-    """Run the agents until they stop, or finished(output) is true, or the time without the LLM is up.
-
-    Returns their output, the seconds they took without waiting for the LLM, and their peak memory in MB.
-    """
-    log = cache(project) / f"run-{recorder.run}.log"
-    command = [command[0], f"-Dgroq.baseUrl={recorder.url}", f"-Dgl.endpoint={recorder.url}/chat/completions",
-               *command[1:]]
-    with log.open("wb") as out:
-        process = subprocess.Popen(command, cwd=project / "target", env={**os.environ, "GROQ_API_KEY": "local"},
-                                   stdout=out, stderr=subprocess.STDOUT)
-        start, memory, seconds = time.time(), 0, 0
-        while process.poll() is None and not recorder.error and seconds < timeout and not finished(
-                log.read_text(encoding="utf-8", errors="replace")):
-            memory = max(memory, peak_memory(process.pid))
+def run_agents(command, folder, log, finished=lambda out: False, silence=75):
+    """Run the agents until they stop, finished(output) is true, or they print nothing new for a while."""
+    with log.open("wb") as file:
+        process = subprocess.Popen(command, cwd=folder, stdout=file, stderr=subprocess.STDOUT)
+        start = changed = time.time()
+        out, memory = "", 0
+        while (process.poll() is None and not finished(out) and not SERVICE_ERROR.search(out)
+               and time.time() - changed < silence):
+            try:
+                info = psutil.Process(process.pid).memory_info()
+                memory = max(memory, getattr(info, "peak_wset", info.rss))  # Windows keeps the peak itself
+            except psutil.Error:
+                pass
             time.sleep(0.05)
-            seconds = time.time() - start - recorder.llm_seconds
+            new = log.read_text(encoding="utf-8", errors="replace")
+            if new != out:
+                out, changed = new, time.time()
+        seconds = changed - start if time.time() - changed >= silence else time.time() - start
         process.kill()
         process.wait()
-    if recorder.error:
-        raise SystemExit(f"LLM error: {recorder.error}\nRun the same command again to continue.")
-    return log.read_text(encoding="utf-8", errors="replace"), seconds, memory / 2**20
+    lines = [line for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
+             if line.strip() and not re.search(r"https?://|^WARNING|^SLF4J|^\s+at |^Note:", line)]
+    return {"output": lines, "seconds": round(seconds, 2), "memory_mb": round(memory / 2**20)}
 
 
-def peak_memory(pid):
-    try:
-        info = psutil.Process(pid).memory_info()
-        return getattr(info, "peak_wset", info.rss)  # Windows keeps the peak itself
-    except psutil.Error:
-        return 0
+# --- Tic-Tac-Toe ---
 
-
-def start_game_server():
-    """Start the original Tic-Tac-Toe server, and return its process and the address of its boards."""
-    project, home = CASES / "tic-tac-toe/astra-langchain4j/server", jdk17()
+def play_ttt(projects):
+    """Returns a function that plays one whole game with one version, and one that stops the game server."""
+    commands = {version: ["java", "-cp", build(project), "Main"] for version, project in projects.items()}
+    server, home = CASES / "tic-tac-toe/astra-langchain4j/server", jdk17()
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    process = subprocess.Popen([str(home / "bin/java"), "-cp", build(project, home), "tictactoe.Application",
-                                f"--server.port={port}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        boards = f"http://127.0.0.1:{s.getsockname()[1]}/boards"
+    process = subprocess.Popen([str(home / "bin/java"), "-cp", build(server, home), "tictactoe.Application",
+                                f"--server.port={boards.split(':')[2].split('/')[0]}"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def board():
+        return requests.get(f"{boards}/game1", timeout=5).json()["board"]  # Main always plays on the board game1
+
+    def play(version):
+        requests.post(boards, headers={"Slug": "game1"}, timeout=5)  # an empty board
+        record = run_agents([*commands[version], boards], projects[version], projects[version] / "target/run.log",
+                            lambda out: "FAILED:" in out or is_full(board()))
+        return {**record, "board": board()}
+
     for _ in range(120):
         try:
-            requests.get(f"http://127.0.0.1:{port}/boards", timeout=1).raise_for_status()
-            return process, f"http://127.0.0.1:{port}/boards"
+            requests.get(boards, timeout=1).raise_for_status()
+            return play, process.kill
         except requests.RequestException:
             time.sleep(0.25)
     process.kill()
     raise SystemExit("The Tic-Tac-Toe server did not start")
 
 
-def ttt(recorder, runs):
-    cps = {version: build(project) for version, project in TTT.items()}
-    server, boards = start_game_server()
-    board_url = f"{boards}/game1"  # Main always plays on the board game1
-
-    def full():
-        reply = requests.get(board_url, timeout=5)
-        return is_full(reply.json()["board"])
-
-    try:
-        for run in range(1, runs + 1):
-            for version, project in TTT.items():
-                requests.post(boards, headers={"Slug": "game1"}, timeout=5)  # an empty board
-                recorder.start_run(version, run, board_url)
-                out, *cost = run_agents(recorder, ["java", "-cp", cps[version], "Main", boards], project, 30,
-                                        lambda out: "FAILED:" in out or full())
-                answers = []
-                for record in (r for r in recorder.asked if r["question"].startswith("move")):
-                    move = extract_ttt_move(record["answer"])
-                    reason = evaluate_ttt_move(record["board"], "O", move)["reason"]
-                    answers.append((reason == "ok", f"{move} {reason}"))
-                final = requests.get(board_url, timeout=5).json()["board"]
-                yield version, run, answers, "GL_REJECTED" in out, ttt_result(final, out), cost
-    finally:
-        server.kill()
+def is_full(board):
+    return all(cell for row in board for cell in row)
 
 
-def ttt_result(board, out):
-    lines = [*board, *zip(*board), [board[i][i] for i in range(3)], [board[i][2 - i] for i in range(3)]]
+def judge_ttt(record):
+    """The answers of the LLM player in one game, as (kind, acted on, right if X and Y are swapped), and the result."""
+    answers, board, out = [], None, "\n".join(record["output"])
+    for line in (line[5:] for line in record["output"] if line.startswith("[p2] ")):
+        if line.startswith("board: "):
+            board, move = json.loads(line[7:])["board"], None
+        elif re.match(r"(Selection|GL_MOVE): ", line) and move is None:
+            move = tuple(int(n) for n in re.findall(r"-?\d+", line))
+            if move != (-999, -999) and not is_full(board):  # no usable move, or X has filled the board
+                kind = evaluate_ttt_move(board, "O", move)["reason"]
+                answers.append([kind, True, evaluate_ttt_move(board, "O", move[::-1])["reason"] == "ok"])
+    if "GL_REJECTED" in out and answers and "GL_MOVE: (-999/-999)" not in out:
+        answers[-1][1] = False
+    final = record["board"]
+    lines = [*final, *zip(*final), [final[i][i] for i in range(3)], [final[i][2 - i] for i in range(3)]]
     for token, result in (("O", "won"), ("X", "lost")):
         if any(all(cell == token for cell in line) for line in lines):
-            return result
-    return "draw" if is_full(board) else "stopped"
+            return answers, result
+    return answers, "draw" if is_full(final) else "stopped"
 
 
-def tower(recorder, runs):
-    home, cps = jdk17(), {}
-    for version, project in TOWER.items():
-        cp, harness = build(project, home), cache(project) / "harness"
+# --- Towerworld ---
+
+def play_tower(projects):
+    home, commands = jdk17(), {}
+    for version, project in projects.items():
+        cp, harness = build(project, home), project / "target/harness"
         harness.mkdir(exist_ok=True)
         subprocess.run([home / "bin/javac", "-cp", cp, "-d", harness, ROOT / "tools/TowerHarness.java"], check=True)
-        cps[version] = f"{harness}{os.pathsep}{cp}"
-    for run in range(1, runs + 1):
-        for version, project in TOWER.items():
-            recorder.start_run(version, run)
-            out, *cost = run_agents(recorder, [str(home / "bin/java"), "-Dtower.blocks=3", "-Dtower.timeoutMs=30000",
-                                               "-cp", cps[version], "TowerHarness"], project, 45, lambda out: False)
-            answers = []
-            for record in recorder.asked:
-                checked = evaluate_tower_response(TOWER_TASK, record["answer"])
-                answers.append((checked["goal_achieved"], checked["first_error_reason"] or "ok"))
-            state = [json.loads(line.split("]", 1)[1]) for line in out.splitlines() if "[EVAL_FINAL_STATE]" in line]
-            built = bool(state) and state[-1]["on"] == {"a": "table", "b": "a", "c": "b"}
-            yield version, run, answers, "GL_REJECTED" in out, "built" if built else "not built", cost
+        commands[version] = [str(home / "bin/java"), "-Dtower.blocks=3", "-Dtower.timeoutMs=30000",
+                             "-cp", f"{harness}{os.pathsep}{cp}", "TowerHarness"]
+    return (lambda version: run_agents(commands[version], projects[version] / "target",
+                                       projects[version] / "target/run.log")), lambda: None
 
+
+def judge_tower(record):
+    out = "\n".join(record["output"])
+    reply = re.search(r"^\[main\] (.*?)(?=^\[main\]|^\[EVAL|\Z)", out, re.S | re.M)  # both versions print the reply first
+    checked = evaluate_tower_response(TOWER_TASK, reply.group(1) if reply else "")
+    acted_on = "[main] action:" in out
+    kind = "ok" if checked["goal_achieved"] else checked["first_error_reason"] or "wrong tower"
+    state = re.findall(r"\[EVAL_FINAL_STATE\] (.*)", out)
+    built = bool(state) and json.loads(state[-1])["on"] == {"a": "table", "b": "a", "c": "b"}
+    answers = [[kind, acted_on, False]] if acted_on or "GL_REJECTED" in out else []
+    return answers, "built" if built else "not built"
+
+
+# --- Both ---
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("game", choices=["ttt", "tower"])
-    parser.add_argument("--runs", type=int, default=1)
-    parser.add_argument("--model", default="openai/gpt-oss-120b")
-    parser.add_argument("--endpoint", default="https://api.groq.com/openai/v1/chat/completions")
+    parser.add_argument("--model", choices=MODELS)
+    parser.add_argument("--runs", type=int, default=200)
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
+    if args.model:
+        play_all(args.game, args.model, args.runs)
+    show(args.game, [r for model in MODELS for r in stored(args.game, model)])
 
-    play, results = {"ttt": (ttt, ["won", "draw", "lost", "stopped"]), "tower": (tower, ["built", "not built"])}[args.game]
-    recorder = Recorder(ROOT / f"results/{args.game}_answers.jsonl", args)
-    count, costs = Counter(), {"original": [], "with GL": []}
-    for version, run, answers, rejected, result, cost in play(recorder, args.runs):
-        for i, (right, reason) in enumerate(answers):
-            acted_on = not (rejected and i == len(answers) - 1)  # the agent stops after a rejection
-            count[version, right, acted_on] += 1
-            print(f"run {run} {version}: {reason}, {'acted on' if acted_on else 'rejected'}")
-        count[version, result] += 1
-        costs[version].append(cost)
-        print(f"run {run} {version}: {result}", flush=True)
 
-    print("\n| Version | Right answers acted on | Right answers rejected | Wrong answers acted on | Wrong answers rejected | "
-          + " | ".join(r.capitalize() for r in results) + " | Time without the LLM (s) | Peak memory (MB) |")
-    print("|---|" + "---:|" * (6 + len(results)))
-    for version, rows in costs.items():
-        cells = [count[version, right, acted] for right in (True, False) for acted in (True, False)]
-        cells += [count[version, r] for r in results]
-        cells += [f"{mean(v):.2f} ± {stdev(v) if len(v) > 1 else 0:.2f}" for v in zip(*rows)]
-        print(f"| {version} | " + " | ".join(map(str, cells)) + " |")
+def results(game, model):
+    return ROOT / f"results/{game}_{model}.jsonl"
+
+
+def stored(game, model):
+    path = results(game, model)
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+
+def play_all(game, model, runs):
+    done = {(r["version"], r["run"]) for r in stored(game, model) if "service_error" not in r}
+    todo = [(version, run) for run in range(1, runs + 1) for version in TTT if (version, run) not in done]
+    if not todo:
+        return
+    variable, key_name = ("GEMINI_API_KEY", "gem.key") if model.startswith("gemini") else ("OPENAI_API_KEY", "api.key")
+    if not os.environ.get(variable):
+        raise SystemExit(f"{variable} is not set")
+    projects, errors = {version: copy_for(game, version, model) for version in TTT}, 0
+    play, stop = (play_ttt if game == "ttt" else play_tower)(projects)
+    original = projects["original"]
+    key_file = (original.parent if game == "ttt" else original) / key_name  # the originals read the key from here
+    results(game, model).parent.mkdir(exist_ok=True)
+    try:
+        key_file.write_text(os.environ[variable].strip(), encoding="utf-8")
+        while todo:
+            version, run = todo[0]
+            record = {"model": model, "version": version, "run": run, "date": time.strftime("%Y-%m-%d"), **play(version)}
+            error = SERVICE_ERROR.search("\n".join(record["output"]))
+            if error:  # the LLM service did not answer, so this says nothing about the agents: note it, and play again
+                record = {"model": model, "version": version, "run": run, "service_error": error.group()}
+                errors += 1
+            else:
+                todo, errors = todo[1:], 0
+            with results(game, model).open("a", encoding="utf-8") as file:
+                file.write(json.dumps(record) + "\n")
+            print(f"{model} run {run} {version}: {record.get('service_error', 'done')}", flush=True)
+            if errors == 3:
+                raise SystemExit("The LLM service failed three times in a row. Run the same command again to continue.")
+    finally:
+        stop()
+        key_file.unlink(missing_ok=True)
+
+
+def show(game, records):
+    judge, endings = {"ttt": (judge_ttt, ["won", "draw", "lost", "stopped"]),
+                      "tower": (judge_tower, ["built", "not built"])}[game]
+    print("\n| Model | Version | Runs | Right, acted on | Right, rejected | Wrong, acted on | Wrong, rejected | "
+          + " | ".join(e.capitalize() for e in endings) + " | Time (s) | Peak memory (MB) |")
+    print("|---|---|" + "---:|" * (7 + len(endings)))
+    details = []
+    for model, version in ((m, v) for m in MODELS for v in TTT):
+        mine = [r for r in records if (r["model"], r["version"]) == (model, version)]
+        rows = [r for r in mine if "service_error" not in r]
+        if not rows:
+            continue
+        judged = [judge(r) for r in rows]
+        answers = [a for found, _ in judged for a in found]
+        count = Counter((kind == "ok", acted) for kind, acted, _ in answers)
+        cells = [len(rows), count[True, True], count[True, False], count[False, True], count[False, False]]
+        cells += [sum(end == e for _, end in judged) for e in endings]
+        for field in ("seconds", "memory_mb"):
+            values = [r[field] for r in rows]
+            cells.append(f"{mean(values):.2f} ± {stdev(values) if len(values) > 1 else 0:.2f}")
+        print(f"| {model} | {version} | " + " | ".join(map(str, cells)) + " |")
+        wrong = [a for a in answers if a[0] != "ok"]
+        details.append(f"{model}, {version}: wrong answers {dict(Counter(kind for kind, _, _ in wrong))}"
+                       + (f", right if X and Y are swapped: {sum(s for _, _, s in wrong)}" if game == "ttt" else "")
+                       + f", runs repeated because the LLM service did not answer: {len(mine) - len(rows)}")
+    print("\n" + "\n".join(details))
 
 
 if __name__ == "__main__":

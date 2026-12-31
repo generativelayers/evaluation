@@ -9,8 +9,6 @@ import validators
 class TestValidators(unittest.TestCase):
     def test_ttt_legal_and_illegal_moves(self) -> None:
         board = [["X", "X", ""], ["", "O", ""], ["", "", ""]]
-        self.assertEqual(validators.extract_ttt_move("**Play O at 0, 2**"), (0, 2))
-        self.assertEqual(validators.extract_ttt_move('```json\n{"row": 1, "col": 2}\n```'), (1, 2))
 
         ok = validators.evaluate_ttt_move(board, "O", (0, 2))
         self.assertTrue(ok["is_legal"])

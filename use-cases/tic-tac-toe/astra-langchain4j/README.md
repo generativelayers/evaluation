@@ -1,14 +1,5 @@
 # tic-tac-toe
 
-## Changes to the original
-
-This is a copy of <https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe>. These are the only changes to the code:
-
-1. **Support for Groq.** [DefensiveOpenAIPlayer](2llms/src/main/astra/DefensiveOpenAIPlayer.astra) uses the added module [Groq](2llms/src/main/java/Groq.java) with `openai/gpt-oss-120b`, instead of OpenAI with `gpt-4o-mini`. The key is read from the environment variable `GROQ_API_KEY`.
-2. **X and Y are explained.** The prompts of `DefensiveOpenAIPlayer` that ask for a move now also say: "X is the row and Y is the column, both starting from 0." The original did not say which number is the row, so a correct answer could be read as the wrong cell.
-
-## About the project
-
 This project contains some more advanced attempts to use an LLM to play Tic-Tac-Toe. Here, we support 2 LLMs: ChatGPT-4-mini and Gemini-2.
 
 We start with a basic strategy: agents that use the LLM to select the best move [GeminiPlayer](2llms/src/main/astra/GeminiPlayer.astra) and [OpenAIPlayer](2llms/src/main/astra/OpenAIPlayer.astra).

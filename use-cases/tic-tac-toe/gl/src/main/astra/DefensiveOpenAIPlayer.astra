@@ -1,0 +1,84 @@
+import astra.langchain4j.*;
+import com.fasterxml.jackson.databind.JsonNode;
+
+agent DefensiveOpenAIPlayer extends AbstractPlayer {
+    types defensive {
+        formula loosable(JsonNode, string);
+        formula binding(string);
+    }
+
+    module gl.astra.GL gl;
+    module Templater templater;
+    module Math M;
+    module Console C;
+
+
+    rule +!initializeLLM() {
+        +binding(gl.bind("p2", "openai", "gpt-4o-mini", "temperature=1.0"));
+    }
+
+    rule +?location(int row, int column) : token(string token) & board(JsonNode board) & binding(string bid) {
+        PromptTemplate template;
+        try {
+            C.println("Check Board State...");
+            ?loosable(board, token);
+
+            // Play a defensive move...
+            template = templater.createPromptTemplate("
+                I am a tic-tac-toe playing agent. 
+                if the following json is a representation of a tic-tac-toe board ${board},
+                what location should player '${player}' select to not loose the game?
+                Answer in the form '**Play ${player} at <X>, <Y>**'
+            ");
+        } recover {
+            // Play a positive move...
+            template = templater.createPromptTemplate("
+                I am a tic-tac-toe playing agent. 
+                if the following json is a representation of a tic-tac-toe board ${board},
+                what location should player '${player}' select? 
+                Answer in the form '**Play ${player} at <X>, <Y>**'
+            ");
+        }
+
+        templater.addBinding(template, "board", builder.toJsonString(board));
+        templater.addBinding(template, "player", token);
+
+        string cid = gl.candidate(gl.call(bid, "location", "llm.answer", "ANSWER", templater.toString(template), "x,y", ""));
+        !deliberated(cid);
+
+        row = M.intValue(gl.get(cid, "x"));
+        column = M.intValue(gl.get(cid, "y"));
+    }
+
+    rule +?loosable(JsonNode board, string token) : binding(string bid) {
+        C.println("In the check...");
+        PromptTemplate template = templater.createPromptTemplate("
+            I am a tic-tac-toe playing agent. 
+            if the following json is a representation of a tic-tac-toe board ${board}, and I am player ${player}. 
+            Can I lose the game?
+            Answer YES or NO only using the template '**Result <answer>**'
+        ");
+        templater.addBinding(template, "board", builder.toJsonString(board));
+        templater.addBinding(template, "player", token);
+
+        string cid = gl.candidate(gl.call(bid, "loosable", "llm.answer", "ANSWER", templater.toString(template), "answer", ""));
+        !deliberated(cid);
+
+        string answer = gl.get(cid, "answer");
+        C.println("Losable? " + answer);
+        if (answer == "NO") S.fail();
+    }
+
+    // DECOMPOSITION: admissible > accept
+    rule +!deliberated(string cid) : gl.decide(cid) == "ADMISSIBLE" {
+        gl.accept(cid, "admissible output");
+        C.println("[TRACE] " + gl.explain(cid));
+    }
+
+    // DECOMPOSITION: not admissible > reject, so the answer is not used
+    rule +!deliberated(string cid) {
+        gl.reject(cid, "failed validation");
+        C.println("[TRACE] " + gl.explain(cid));
+        S.fail();
+    }
+}

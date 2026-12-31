@@ -47,13 +47,9 @@ agent Main extends mams.MAMSAgent,Shared {
         send(inform, x, configure("X", o, _href));
         +configuring("X", x, _href);
         
-        // Reviews the moves of the GL player
-        system.createAgent("reviewer", "Reviewer");
-        send(inform, "reviewer", configure("O", x, _href));
-        +configuring("O", "reviewer", _href);
-        wait(~configuring("O", "reviewer", _href));
-
-        system.createAgent(o, "GLPlayer");
+        system.createAgent(o, "DefensiveOpenAIPlayer");
+        // system.createAgent(o, "ReflectiveOpenAIPlayer");
+        // system.createAgent(o, "OpenAIPlayer");
         send(inform, o, configure("O", x, _href));        
         +configuring("O", o, _href);
         wait(~configuring("O", o, _href));

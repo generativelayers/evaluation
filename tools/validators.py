@@ -50,28 +50,6 @@ def immediate_wins(board: list[list[str]], token: str) -> list[tuple[int, int]]:
     return wins
 
 
-def extract_ttt_move(text: str) -> tuple[int, int] | None:
-    if not text:
-        return None
-    # 1. **Play X at r, c** or Play X at (r, c)
-    m = re.search(r"Play\s+[XO'\" ]+\s+at\s*\(?\s*(-?\d+)\s*,\s*(-?\d+)\s*\)?", text, re.IGNORECASE)
-    if m:
-        return int(m.group(1)), int(m.group(2))
-    # 2. JSON object with row/col or x/y
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.IGNORECASE)
-    m_obj = re.search(r"\{.*\}", cleaned, re.DOTALL)
-    if m_obj:
-        try:
-            obj = json.loads(m_obj.group(0))
-            if "row" in obj and ("col" in obj or "column" in obj):
-                return int(obj["row"]), int(obj.get("col", obj.get("column")))
-            if "x" in obj and "y" in obj:
-                return int(obj["x"]), int(obj["y"])
-        except Exception:
-            pass
-    return None
-
-
 def evaluate_ttt_move(
     board: list[list[str]],
     player: str,

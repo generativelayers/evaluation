@@ -45,6 +45,10 @@ All lines not shown here are identical, including the prompts.
 ```diff
 -         OpenAIAgent::!initialize("../api.key",[temperature(0.0)]);
 +         +binding(gl.bind("main", "openai", "gpt-4o-mini", "temperature=0.0"));
++         // +binding(gl.bind("main", "openai", "gpt-5.4-mini", "temperature=0.0"));
++         // +binding(gl.bind("main", "openai", "gpt-6-luna", "temperature=0.0"));
++         // +binding(gl.bind("main", "gemini", "gemini-2.5-flash-lite", "temperature=1.0"));
++         // +binding(gl.bind("main", "gemini", "gemini-3.5-flash-lite", "temperature=1.0"));
 ```
 
 **5. The rule needs the binding** \*
@@ -103,8 +107,8 @@ public class Question extends Module {
 
 | | astra-langchain4j | With GL | Can it change the result? |
 |---|---|---|---|
-| **1. What the LLM receives** \* | Only the prompt<br>[Main.astra#L102](astra-langchain4j/src/main/astra/Main.astra#L102)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[Main.astra#L105-L106](gl/src/main/astra/Main.astra#L105-L106)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another plan |
-| **2. Answer format it can read** \* | The text between ```` ```json ```` and ```` ``` ````<br>[Main.astra#L106-L108](astra-langchain4j/src/main/astra/Main.astra#L106-L108)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `actions`<br>[Main.astra#L105-L109](gl/src/main/astra/Main.astra#L105-L109)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
+| **1. What the LLM receives** \* | Only the prompt<br>[Main.astra#L102](astra-langchain4j/src/main/astra/Main.astra#L102)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[Main.astra#L109-L110](gl/src/main/astra/Main.astra#L109-L110)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another plan |
+| **2. Answer format it can read** \* | The text between ```` ```json ```` and ```` ``` ````<br>[Main.astra#L106-L108](astra-langchain4j/src/main/astra/Main.astra#L106-L108)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `actions`<br>[Main.astra#L109-L113](gl/src/main/astra/Main.astra#L109-L113)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
 | **3. Service is busy** \* | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
 
 Why there are differences:
@@ -150,3 +154,29 @@ mvn
 ```
 
 **2. Add the blocks.** In the window that opens, press `New Block` three times. The agent then builds the tower.
+
+## Other models
+
+`gl`: put `//` before the active `gl.bind` line and remove it from the line of the model you want. The Gemini key goes in the environment variable `GEMINI_API_KEY`.
+
+`astra-langchain4j`: change the lines below. The Gemini key goes in the file `gem.key`, next to `api.key`.
+
+OpenAI, in `Main.astra`:
+
+```diff
+- OpenAIAgent::!initialize("../api.key",[temperature(0.0)]);
++ model.loadApiKeyFromFile("../api.key"); model.initialize("gpt-5.4-mini",[temperature(0.0)]);
+```
+
+Gemini, in `Main.astra`:
+
+```diff
+- import astra.langchain4j.OpenAIAgent;
++ import astra.langchain4j.GeminiAgent;
+- agent Main extends OpenAIAgent {
++ agent Main extends GeminiAgent {
+- OpenAIAgent::!initialize("../api.key",[temperature(0.0)]);
++ model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-3.5-flash-lite");
+```
+
+The Gemini agent of `astra-langchain4j` cannot set the temperature, so `gl` uses 1.0, the default of Gemini.

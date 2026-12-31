@@ -177,9 +177,7 @@ class Game:
             if model != "gpt-4o-mini":
                 self.use(model, version, project / "src/main/astra")
         self.paths = {version: build(project) for version, project in self.projects.items()}
-        self.records, self.end = work / "records.txt", work / "stop"
-        for version in list(self.sources)[1:]:
-            self.add(version, "GlRecords.java")
+        self.end = work / "stop"
 
     def add(self, version, file):
         """Compile one of our Java files next to the agents."""
@@ -188,10 +186,9 @@ class Game:
         self.paths[version] = f"{folder}{os.pathsep}{self.paths[version]}"
 
     def start(self, version, *options):
-        """The Java command of a version. With GL, GlRecords starts the agents and saves GL's records at the end."""
-        self.records.unlink(missing_ok=True)
+        """The Java command of a version."""
         self.end.unlink(missing_ok=True)
-        return [*self.java, *options, "-cp", self.paths[version], *([] if version == "astra-langchain4j" else ["GlRecords"])]
+        return [*self.java, *options, "-cp", self.paths[version]]
 
     def run(self, version, command, finished, ask_to_stop=None, quiet=20):
         """Ends when the agents exit, when finished(), or when nothing happens for quiet seconds.
@@ -246,8 +243,7 @@ class Game:
         # When we end it, the last question may be cut off: only what came before counts
         return {"seconds": round(seconds, 2), "memory_mb": round(memory / 2**20),
                 "calls": [{k: e[k] for k in ("status", "seconds", "asked", "answered", "to", "request", "response")} for e in events if e["event"] == "answer"],
-                "output": output, "output_times": times,
-                "records": self.records.read_text(encoding="utf-8").splitlines() if self.records.exists() else [], "hung": hung}
+                "output": output, "output_times": times, "hung": hung}
 
 
 class Ttt(Game):
@@ -282,9 +278,7 @@ class Ttt(Game):
         requests.post(self.boards, headers={"Slug": "game1"}, timeout=5)  # an empty board
         # A full board ends the game: without this, the original asks the LLM for a move on a full board
         full = lambda: all(cell for row in self.board() for cell in row)
-        command = self.start(version, f"-Dgl.records={self.records}", f"-Dgl.stop={self.end}")
-        record = self.run(version, [*command, "Main", self.boards], lambda out: "FAILED:" in out or full(),
-                          None if version == "astra-langchain4j" else self.end)
+        record = self.run(version, [*self.start(version), "Main", self.boards], lambda out: "FAILED:" in out or full())
         return {**record, "board": self.board()}
 
 
@@ -310,7 +304,7 @@ class Tower(Game):
                        ["import astra.langchain4j.GeminiAgent", "agent Main extends GeminiAgent"])
 
     def __call__(self, version):
-        command = self.start(version, f"-Dgl.records={self.records}", "-Dtower.blocks=3", "-Dtower.timeoutMs=900000", f"-Dtower.stop={self.end}")
+        command = self.start(version, "-Dtower.blocks=3", "-Dtower.timeoutMs=900000", f"-Dtower.stop={self.end}")
         record = self.run(version, [*command, "TowerHarness"], lambda out: False, self.end)
         state = [line.split(" ", 1)[1] for line in record["output"] if line.startswith("[EVAL_FINAL_STATE] ")]
         return {**record, "blocks": json.loads(state[-1]) if state else None}

@@ -3,7 +3,7 @@
 - [`astra-langchain4j/`](../astra-langchain4j): the original by Rem Collier, from [tic-tac-toe](https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe), commit `4c4e606`. We added only the `//` lines for the other models and the empty files `api.key` and `gem.key`.
 - [`gl/`](../gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
 
-Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
+The call to the LLM goes through GL, and the agent checks each move before it plays it. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
 
 ## Files
 
@@ -16,9 +16,20 @@ Only the call to the LLM goes through GL. All differences in the code are listed
 
 `gl/` is made from the folder `astra-langchain4j/2llms/`. Both versions play on the game server of the original, `astra-langchain4j/server/`.
 
+## Acceptance patterns
+
+This version uses these [acceptance patterns](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns) of Generative Layers:
+
+| Pattern | What it checks | Where in the code |
+|---|---|---|
+| [1. Simple validation](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-1-simple-validation) | Are `x` and `y` there? | `gl.decide(...) == "ADMISSIBLE"` in `!inspected` |
+| [2. Content inspection](https://github.com/generativelayers/examples/tree/main/astra/acceptance-patterns/pattern-2-content-inspection) | Is the cell empty? | `location(x, y, "")` in `!empty_cell`: the beliefs of the agent about the board |
+
+If both are true, the agent accepts the answer and plays the move. If not, it rejects the answer and plays nothing. It remembers its decision with the belief `accepted` or `rejected`. It does not ask the LLM again, so the game stops there.
+
 ## `DefensiveOpenAIPlayer.astra`
 
-All lines not shown here are identical, including the prompts.
+All lines not shown here are identical.
 
 **1. Import of the original LLM agent**
 
@@ -33,10 +44,13 @@ All lines not shown here are identical, including the prompts.
 + agent DefensiveOpenAIPlayer extends AbstractPlayer {
 ```
 
-**3. New belief**
+**3. New beliefs**
 
 ```diff
 +         formula binding(string);
++         formula selected(int, int); // the move that was accepted
++         formula accepted(string);   // the answers that the agent accepted
++         formula rejected(string);   // the answers that the agent rejected
 ```
 
 **4. GL module**
@@ -68,16 +82,21 @@ All lines not shown here are identical, including the prompts.
 
 The default model of the original is `gpt-4o-mini` ([OpenAI.java#L17](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L17)).
 
-**6. The rule needs the binding**
+**6. The form of the answer**
 
 ```diff
--     rule +?location(int row, int column) : token(string token) & board(JsonNode board) {
-+     rule +?location(int row, int column) : token(string token) & board(JsonNode board) & binding(string bid) {
+  Ask for a move, in both prompts
+-                 Answer in the form '**Play ${player} at <X>, <Y>**'
++                 Return x and y.
+
+  Ask "Can I lose the game?"
+-             Answer YES or NO only using the template '**Result <answer>**'
++             Return answer: YES or NO.
 ```
 
-`gl.call` needs the id that `gl.bind` returns.
+The questions are the same. Only the last line is different, because GL asks for the answer in JSON, with the fields `x` and `y`, or `answer`.
 
-**7. Ask for a move**
+**7. Ask for a move and check it**
 
 ```diff
 -         model.chat(template, string reply);
@@ -90,15 +109,44 @@ The default model of the original is `gpt-4o-mini` ([OpenAI.java#L17](https://gi
 -         templater.inferBindings(response, reply);
 -         row = M.intValue(templater.getBinding(response, "x"));
 -         column = M.intValue(templater.getBinding(response, "y"));
-+         string cid = gl.candidate(gl.call(bid, "location", "llm.answer", "ANSWER",
-+             templater.toString(template), "x,y", ""));
-+         gl.accept(cid, "admissible output");
++         !selected(templater.toString(template)); // ask the LLM for a move and check it
++         ?selected(row, column);                  // read the accepted move
++         -selected(row, column);                  // forget it, for the next turn
++     }
 +
-+         row = M.intValue(gl.get(cid, "x"));
-+         column = M.intValue(gl.get(cid, "y"));
++     // Ask the LLM for a move
++     rule +!selected(string prompt) : binding(string bid) {
++         !inspected(gl.call(bid, "location", "llm.answer", "ANSWER", prompt, "x,y", ""));
++     }
++
++     // x and y are there: check the cell
++     // M.intValue turns the text "1" into the number 1, because the board uses numbers
++     rule +!inspected(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
++         !empty_cell(gl.candidate(rid),
++             M.intValue(gl.get(gl.candidate(rid), "x")), M.intValue(gl.get(gl.candidate(rid), "y")));
++     }
++
++     // x or y is missing: reject the answer
++     rule +!inspected(string rid) {
++         gl.reject(gl.candidate(rid), "x or y is missing");
++         +rejected(gl.candidate(rid));
++         C.println("x or y is missing - REJECTED");
++     }
++
++     // The cell is empty: accept the answer and remember the move
++     rule +!empty_cell(string cid, int x, int y) : location(x, y, "") {
++         gl.accept(cid, "the cell is empty");
++         +accepted(cid);
++         +selected(x, y);
++     }
++
++     // The cell is taken: reject the answer
++     rule +!empty_cell(string cid, int x, int y) : ~location(x, y, "") {
++         gl.reject(cid, "the cell is taken");
++         +rejected(cid);
++         C.println("The cell (" + x + "/" + y + ") is taken - REJECTED");
++     }
 ```
-
-GL holds the answer as a candidate and checks only that the requested fields are there. If a field is missing, `gl.accept` fails and the agent does not use the answer.
 
 **8. The rule needs the binding**
 
@@ -107,18 +155,21 @@ GL holds the answer as a candidate and checks only that the requested fields are
 +     rule +?loosable(JsonNode board, string token) : binding(string bid) {
 ```
 
+`gl.call` needs the id that `gl.bind` returns.
+
 **9. Ask "Can I lose the game?"**
 
 ```diff
 -         model.chat(template, string reply);
+-
+-         ResponseTemplate response = templater.createResponseTemplate("**Result ${answer}**");
+-         templater.inferBindings(response, reply);
+-         string answer = templater.getBinding(response, "answer");
 +         string cid = gl.candidate(gl.call(bid, "loosable", "llm.answer", "ANSWER",
 +             templater.toString(template), "answer", ""));
 +         gl.accept(cid, "admissible output");
-
-          ResponseTemplate response = templater.createResponseTemplate("**Result ${answer}**");
--         templater.inferBindings(response, reply);
-+         templater.inferBindings(response, gl.get(cid, "answer"));
-          string answer = templater.getBinding(response, "answer");
++
++         string answer = gl.get(cid, "answer");
 ```
 
 ## `Main.astra`
@@ -141,13 +192,13 @@ GL holds the answer as a candidate and checks only that the requested fields are
 
 | | astra-langchain4j | With GL | Can it change the result? |
 |---|---|---|---|
-| **1. What the LLM receives** | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L46](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L46)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L49-L50](src/main/astra/DefensiveOpenAIPlayer.astra#L49-L50)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
-| **2. Answer format it can read** | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L51-L55](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L51-L55)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `x` and `y`<br>[DefensiveOpenAIPlayer.astra#L49-L54](src/main/astra/DefensiveOpenAIPlayer.astra#L49-L54)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
+| **1. What the LLM receives** | Only the prompt<br>[DefensiveOpenAIPlayer.astra#L46](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L46)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt with another last line, and GL's instructions to answer in JSON<br>[DefensiveOpenAIPlayer.astra#L33-L59](src/main/astra/DefensiveOpenAIPlayer.astra#L33-L59)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another move |
+| **2. Answer format it can read** | `**Play O at 1, 2**`<br>[DefensiveOpenAIPlayer.astra#L51-L55](../astra-langchain4j/2llms/src/main/astra/DefensiveOpenAIPlayer.astra#L51-L55)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.7/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `x` and `y`<br>[DefensiveOpenAIPlayer.astra#L57-L74](src/main/astra/DefensiveOpenAIPlayer.astra#L57-L74)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
 | **3. Service is busy** | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
 
 **Missing field.** If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
 
-**Bad moves.** A bad move that has `x` and `y` is still played, as in the original.
+**Bad moves.** A move to a taken cell is rejected and not played. The original sends it to the game server, which refuses it. A move to an empty cell is always played, even if it is a weak move.
 
 ## How to run
 
@@ -211,7 +262,7 @@ export OPENAI_API_KEY="your-key"
 mvn compile astra:deploy
 ```
 
-The game ends with `Winner: X`, `Winner: O` or `Draw!`. Press `Ctrl+C` before you start the other version.
+The game ends with `Winner: X`, `Winner: O` or `Draw!`. In `gl`, it also stops after `REJECTED`. Press `Ctrl+C` before you start the other version.
 
 ## Models
 

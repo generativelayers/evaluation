@@ -5,6 +5,9 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
     types defensive {
         formula loosable(JsonNode, string);
         formula binding(string);
+        formula selected(int, int); // the move that was accepted
+        formula accepted(string);   // the answers that the agent accepted
+        formula rejected(string);   // the answers that the agent rejected
     }
 
     module gl.astra.GL gl;
@@ -20,7 +23,7 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
         // +binding(gl.bind("p2", "gemini", "gemini-3.5-flash-lite", "temperature=1.0"));
     }
 
-    rule +?location(int row, int column) : token(string token) & board(JsonNode board) & binding(string bid) {
+    rule +?location(int row, int column) : token(string token) & board(JsonNode board) {
         PromptTemplate template;
         try {
             C.println("Check Board State...");
@@ -31,7 +34,7 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
                 I am a tic-tac-toe playing agent. 
                 if the following json is a representation of a tic-tac-toe board ${board},
                 what location should player '${player}' select to not loose the game?
-                Answer in the form '**Play ${player} at <X>, <Y>**'
+                Return x and y.
             ");
         } recover {
             // Play a positive move...
@@ -39,19 +42,49 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
                 I am a tic-tac-toe playing agent. 
                 if the following json is a representation of a tic-tac-toe board ${board},
                 what location should player '${player}' select? 
-                Answer in the form '**Play ${player} at <X>, <Y>**'
+                Return x and y.
             ");
         }
 
         templater.addBinding(template, "board", builder.toJsonString(board));
         templater.addBinding(template, "player", token);
 
-        string cid = gl.candidate(gl.call(bid, "location", "llm.answer", "ANSWER",
-            templater.toString(template), "x,y", ""));
-        gl.accept(cid, "admissible output");
+        !selected(templater.toString(template)); // ask the LLM for a move and check it
+        ?selected(row, column);                  // read the accepted move
+        -selected(row, column);                  // forget it, for the next turn
+    }
 
-        row = M.intValue(gl.get(cid, "x"));
-        column = M.intValue(gl.get(cid, "y"));
+    // Ask the LLM for a move
+    rule +!selected(string prompt) : binding(string bid) {
+        !inspected(gl.call(bid, "location", "llm.answer", "ANSWER", prompt, "x,y", ""));
+    }
+
+    // x and y are there: check the cell
+    // M.intValue turns the text "1" into the number 1, because the board uses numbers
+    rule +!inspected(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
+        !empty_cell(gl.candidate(rid),
+            M.intValue(gl.get(gl.candidate(rid), "x")), M.intValue(gl.get(gl.candidate(rid), "y")));
+    }
+
+    // x or y is missing: reject the answer
+    rule +!inspected(string rid) {
+        gl.reject(gl.candidate(rid), "x or y is missing");
+        +rejected(gl.candidate(rid));
+        C.println("x or y is missing - REJECTED");
+    }
+
+    // The cell is empty: accept the answer and remember the move
+    rule +!empty_cell(string cid, int x, int y) : location(x, y, "") {
+        gl.accept(cid, "the cell is empty");
+        +accepted(cid);
+        +selected(x, y);
+    }
+
+    // The cell is taken: reject the answer
+    rule +!empty_cell(string cid, int x, int y) : ~location(x, y, "") {
+        gl.reject(cid, "the cell is taken");
+        +rejected(cid);
+        C.println("The cell (" + x + "/" + y + ") is taken - REJECTED");
     }
 
     rule +?loosable(JsonNode board, string token) : binding(string bid) {
@@ -60,7 +93,7 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
             I am a tic-tac-toe playing agent. 
             if the following json is a representation of a tic-tac-toe board ${board}, and I am player ${player}. 
             Can I lose the game?
-            Answer YES or NO only using the template '**Result <answer>**'
+            Return answer: YES or NO.
         ");
         templater.addBinding(template, "board", builder.toJsonString(board));
         templater.addBinding(template, "player", token);
@@ -69,9 +102,7 @@ agent DefensiveOpenAIPlayer extends AbstractPlayer {
             templater.toString(template), "answer", ""));
         gl.accept(cid, "admissible output");
 
-        ResponseTemplate response = templater.createResponseTemplate("**Result ${answer}**");
-        templater.inferBindings(response, gl.get(cid, "answer"));
-        string answer = templater.getBinding(response, "answer");
+        string answer = gl.get(cid, "answer");
         C.println("Losable? " + answer);
         if (answer == "NO") S.fail();
     }

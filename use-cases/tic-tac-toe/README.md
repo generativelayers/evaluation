@@ -33,11 +33,10 @@ These are all the changed lines. Every other line is identical, including the pr
 + agent DefensiveOpenAIPlayer extends AbstractPlayer {
 ```
 
-**3. New beliefs**
+**3. New belief**
 
 ```diff
 +         formula binding(string);
-+         formula accepted(string);
 ```
 
 **4. GL module**
@@ -75,13 +74,15 @@ These are all the changed lines. Every other line is identical, including the pr
 -         templater.inferBindings(response, reply);
 -         row = M.intValue(templater.getBinding(response, "x"));
 -         column = M.intValue(templater.getBinding(response, "y"));
-+         !deliberated(gl.call(bid, "location", "llm.answer", "ANSWER",
++         string cid = gl.candidate(gl.call(bid, "location", "llm.answer", "ANSWER",
 +             templater.toString(template), "x,y", ""));
-+         ?accepted(string cid);
++         gl.accept(cid, "admissible output");
 +
 +         row = M.intValue(gl.get(cid, "x"));
 +         column = M.intValue(gl.get(cid, "y"));
 ```
+
+GL holds the answer as a candidate and checks only that the requested fields are there. If a field is missing, `gl.accept` fails and the agent does not use the answer.
 
 **8. The rule needs the binding** \*
 
@@ -98,28 +99,11 @@ These are all the changed lines. Every other line is identical, including the pr
 -         ResponseTemplate response = templater.createResponseTemplate("**Result ${answer}**");
 -         templater.inferBindings(response, reply);
 -         string answer = templater.getBinding(response, "answer");
-+         !deliberated(gl.call(bid, "loosable", "llm.answer", "ANSWER",
++         string cid = gl.candidate(gl.call(bid, "loosable", "llm.answer", "ANSWER",
 +             templater.toString(template), "answer", ""));
-+         ?accepted(string cid);
++         gl.accept(cid, "admissible output");
 +
 +         string answer = gl.get(cid, "answer");
-```
-
-**10. Accept or reject the answer**
-
-GL holds the answer as a candidate and checks only that the requested fields are there. The agent uses the answer only if it has accepted it.
-
-```diff
-+
-+     rule +!deliberated(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
-+         gl.accept(gl.candidate(rid), "admissible output");
-+         -+accepted(gl.candidate(rid));
-+     }
-+
-+     rule +!deliberated(string rid) {
-+         gl.reject(gl.candidate(rid), "failed validation");
-+         S.fail();
-+     }
 ```
 
 ## `pom.xml`
@@ -152,7 +136,7 @@ For the question "Can I lose the game?" the schema is `{ "answer": null }`.
 
 **Reading the answer.** The original finds the move in the text `**Play O at 1, 2**` and the answer in `**Result YES**`. GL reads them from the JSON fields `x`, `y` and `answer`. If `answer` holds the whole text `**Result NO**`, the agent does not see it as `NO`.
 
-**Rejected answer.** A move without `x` or `y` is rejected and not played, and the game stops there. If the answer to "Can I lose the game?" is rejected, the agent goes on as if it was `NO`.
+**Missing fields.** A move without `x` or `y` is not accepted and not played, and the game stops there. If the answer to "Can I lose the game?" is not accepted, the agent goes on as if it was `NO`.
 
 **Bad moves.** GL does not check whether a move is good. A bad move that has `x` and `y` is still played, as in the original.
 

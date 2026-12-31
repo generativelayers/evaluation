@@ -29,7 +29,6 @@ agent Main {
         formula head(list, string);
         formula template(CompositeTemplate);
         formula binding(string);
-        formula accepted(string);
     }
 
     constant string TABLE = "table";
@@ -103,9 +102,9 @@ agent Main {
     rule +!tower(list L) : template(CompositeTemplate template) & binding(string bid) {
         templater.reset(template);
         templater.addBinding(template, "tower", P.toString(L));
-        !deliberated(gl.call(bid, "tower", "llm.answer", "ANSWER",
+        string cid = gl.candidate(gl.call(bid, "tower", "llm.answer", "ANSWER",
             question.text(template), "actions", ""));
-        ?accepted(string cid);
+        gl.accept(cid, "admissible output");
 
         string X = strings.replaceAll(gl.get(cid, "actions"), "[a-zA-Z0-9]+", "\"$0\"");
         C.println(X);
@@ -120,15 +119,6 @@ agent Main {
         }
     }
 
-    rule +!deliberated(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
-        gl.accept(gl.candidate(rid), "admissible output");
-        -+accepted(gl.candidate(rid));
-    }
-
-    rule +!deliberated(string rid) {
-        gl.reject(gl.candidate(rid), "failed validation");
-        S.fail();
-    }
 
     rule +!do(JsonNode node) : converter.compare(node, "action", "pickup") {
         string block = lc.lower(converter.valueAsString(node, "args/[0]"));

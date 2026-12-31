@@ -34,11 +34,10 @@ These are all the changed lines. Every other line is identical, including the pr
 +     module Strings strings;
 ```
 
-**3. New beliefs**
+**3. New belief**
 
 ```diff
 +         formula binding(string);
-+         formula accepted(string);
 ```
 
 **4. Set up the LLM**
@@ -67,29 +66,15 @@ These are all the changed lines. Every other line is identical, including the pr
 -         ResponseTemplate response = templater.createResponseTemplate("```json${json}```");
 -         templater.inferBindings(response, reply);
 -         string X = templater.getBinding(response, "json");
-+         !deliberated(gl.call(bid, "tower", "llm.answer", "ANSWER",
++         string cid = gl.candidate(gl.call(bid, "tower", "llm.answer", "ANSWER",
 +             question.text(template), "actions", ""));
-+         ?accepted(string cid);
++         gl.accept(cid, "admissible output");
 +
 +         string X = strings.replaceAll(gl.get(cid, "actions"), "[a-zA-Z0-9]+", "\"$0\"");
 +         C.println(X);
 ```
 
-**7. Accept or reject the answer**
-
-GL holds the answer as a candidate and checks only that the requested fields are there. The agent uses the answer only if it has accepted it.
-
-```diff
-+     rule +!deliberated(string rid) : gl.decide(gl.candidate(rid)) == "ADMISSIBLE" {
-+         gl.accept(gl.candidate(rid), "admissible output");
-+         -+accepted(gl.candidate(rid));
-+     }
-+
-+     rule +!deliberated(string rid) {
-+         gl.reject(gl.candidate(rid), "failed validation");
-+         S.fail();
-+     }
-```
+GL holds the answer as a candidate and checks only that the requested fields are there. If a field is missing, `gl.accept` fails and the agent does not use the answer.
 
 ## `Question.java`
 
@@ -136,7 +121,7 @@ It also puts `Input: ` before the prompt and `JSON Response:` after it.
 [{action:pickup,args:[b]}]   →   [{"action":"pickup","args":["b"]}]
 ```
 
-**Rejected answer.** A plan without the field `actions` is rejected and not carried out. This includes a correct plan that is sent only as a list, `[...]`.
+**Missing field.** A plan without the field `actions` is not accepted and not carried out. This includes a correct plan that is sent only as a list, `[...]`.
 
 **Bad plans.** GL does not check whether a plan is good. A bad plan that has the field `actions` is still carried out, as in the original.
 

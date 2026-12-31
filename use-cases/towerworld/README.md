@@ -1,6 +1,6 @@
 # Towerworld with Generative Layers
 
-- [`astra-langchain4j/`](astra-langchain4j): the original by Rem Collier, from [towerworld](https://gitlab.com/astra-language/examples/llm-examples/towerworld), commit `4142392`. We added only the `//` lines for the other models.
+- [`astra-langchain4j/`](astra-langchain4j): the original by Rem Collier, from [towerworld](https://gitlab.com/astra-language/examples/llm-examples/towerworld), commit `4142392`. We added only the `//` lines for the other models and the empty files `api.key` and `gem.key`.
 - [`gl/`](gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
 
 Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
@@ -131,34 +131,60 @@ public class Question extends Module {
 
 ## How to run
 
-JDK 17, Maven and the API keys.
+You need Git, Maven, JDK 17 and an OpenAI API key. `mvn -v` must show Java version 17. Replace `your-key` with your key.
 
-All paths below start from this folder.
+**1. Download the project**
 
-**1. Set the key.** The two versions read it from different places:
+```bash
+git clone https://github.com/generativelayers/evaluation.git
+cd evaluation/use-cases/towerworld
+```
 
-| Version | OpenAI key | Gemini key |
-|---|---|---|
-| `astra-langchain4j` | File `astra-langchain4j/api.key` | File `astra-langchain4j/gem.key` |
-| `gl` | Environment variable `OPENAI_API_KEY` | Environment variable `GEMINI_API_KEY` |
+**2. Start one of the two versions** from the folder `evaluation/use-cases/towerworld`
 
-**2. Start the agent.**
+### `astra-langchain4j`
 
-`astra-langchain4j`:
+The key goes in the file `astra-langchain4j/api.key`, which is empty. The commands below write it there, as one line with only the key, without quotes:
+
+```text
+sk-...
+```
+
+Windows (PowerShell):
+
+```powershell
+cd astra-langchain4j
+Set-Content api.key "your-key"
+mvn
+```
+
+Linux and macOS:
 
 ```bash
 cd astra-langchain4j
+echo "your-key" > api.key
 mvn
 ```
 
-`gl`:
+### `gl`
+
+Windows (PowerShell):
+
+```powershell
+cd gl
+$env:OPENAI_API_KEY = "your-key"
+mvn
+```
+
+Linux and macOS:
 
 ```bash
 cd gl
+export OPENAI_API_KEY="your-key"
 mvn
 ```
 
-**3. Add the blocks.** In the window that opens, press `New Block` three times. The agent then builds the tower.
+**3. Press `New Block` three times** in the window that opens. The agent then builds the tower.
 
 ## Models
 
@@ -168,3 +194,10 @@ Each version will be tested with these four models:
 2. `gpt-5.4-mini` (OpenAI)
 3. `gemini-2.5-flash-lite` (Google)
 4. `gemini-3.5-flash-lite` (Google)
+
+To use another model, put `//` before the active line and remove `//` from the line of the model:
+
+- `astra-langchain4j`: `Main.astra`. For Gemini, also the `import` and `agent Main` lines
+- `gl`: `Main.astra`
+
+For Gemini, the key goes in the file `gem.key`, in the same folder and form as `api.key`. For `gl`, it goes in the variable `GEMINI_API_KEY`.

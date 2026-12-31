@@ -1,6 +1,6 @@
 # Tic-Tac-Toe with Generative Layers
 
-- [`astra-langchain4j/`](astra-langchain4j): the original by Rem Collier, from [tic-tac-toe](https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe), commit `4c4e606`. We added only the `//` lines for the other models.
+- [`astra-langchain4j/`](astra-langchain4j): the original by Rem Collier, from [tic-tac-toe](https://gitlab.com/astra-language/examples/llm-examples/tic-tac-toe), commit `4c4e606`. We added only the `//` lines for the other models and the empty files `api.key` and `gem.key`.
 - [`gl/`](gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
 
 Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
@@ -153,39 +153,67 @@ GL holds the answer as a candidate and checks only that the requested fields are
 
 ## How to run
 
-JDK 17 or newer, Maven and the API keys.
+You need Git, Maven, JDK 17 or newer and an OpenAI API key. Replace `your-key` with your key.
 
-All paths below start from this folder.
+**1. Download the project**
 
-**1. Set the key.** The two versions read it from different places:
+```bash
+git clone https://github.com/generativelayers/evaluation.git
+cd evaluation/use-cases/tic-tac-toe
+```
 
-| Version | OpenAI key | Gemini key |
-|---|---|---|
-| `astra-langchain4j` | File `astra-langchain4j/2llms/api.key` | File `astra-langchain4j/2llms/gem.key` |
-| `gl` | Environment variable `OPENAI_API_KEY` | Environment variable `GEMINI_API_KEY` |
-
-**2. Start the game server** in a first terminal, on port 8080.
+**2. Start the game server** and leave it running
 
 ```bash
 cd astra-langchain4j/server
 mvn compile spring-boot:run
 ```
 
-**3. Start the agents** in a second terminal. Run one version at a time.
+**3. Start one of the two versions.** Open a second terminal in the folder `evaluation/use-cases/tic-tac-toe`.
 
-`astra-langchain4j`:
+### `astra-langchain4j`
+
+The key goes in the file `astra-langchain4j/2llms/api.key`, which is empty. The commands below write it there, as one line with only the key, without quotes:
+
+```text
+sk-...
+```
+
+Windows (PowerShell):
+
+```powershell
+cd astra-langchain4j/2llms
+Set-Content api.key "your-key"
+mvn compile astra:deploy
+```
+
+Linux and macOS:
 
 ```bash
 cd astra-langchain4j/2llms
+echo "your-key" > api.key
 mvn compile astra:deploy
 ```
 
-`gl`:
+### `gl`
+
+Windows (PowerShell):
+
+```powershell
+cd gl
+$env:OPENAI_API_KEY = "your-key"
+mvn compile astra:deploy
+```
+
+Linux and macOS:
 
 ```bash
 cd gl
+export OPENAI_API_KEY="your-key"
 mvn compile astra:deploy
 ```
+
+The game ends with `Winner: X`, `Winner: O` or `Draw!`. Press `Ctrl+C` before you start the other version.
 
 ## Models
 
@@ -195,3 +223,10 @@ Each version will be tested with these four models:
 2. `gpt-5.4-mini` (OpenAI)
 3. `gemini-2.5-flash-lite` (Google)
 4. `gemini-3.5-flash-lite` (Google)
+
+To use another model, put `//` before the active line and remove `//` from the line of the model:
+
+- `astra-langchain4j`: `DefensiveOpenAIPlayer.astra`. For Gemini: `Main.astra` (the `createAgent(o, ...)` lines) and `DefensiveGeminiPlayer.astra`
+- `gl`: `DefensiveOpenAIPlayer.astra`
+
+For Gemini, the key goes in the file `gem.key`, in the same folder and form as `api.key`. For `gl`, it goes in the variable `GEMINI_API_KEY`.

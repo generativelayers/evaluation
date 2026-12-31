@@ -45,9 +45,9 @@ agent Main extends OpenAIAgent {
 
     rule +!main(list args) {
         OpenAIAgent::!initialize("../api.key",[temperature(0.0)]);
-        // model.loadApiKeyFromFile("../api.key"); model.initialize("gpt-5.4-mini",[temperature(0.0)]);
-        // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-2.5-flash-lite");
-        // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-3.5-flash-lite");
+        // model.loadApiKeyFromFile("../api.key"); model.initialize("gpt-5.4-mini","astra.langchain4j.configuration.OpenAiConfiguration",[temperature(0.0)]);
+        // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-2.5-flash-lite","astra.langchain4j.configuration.GeminiConfiguration");
+        // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-3.5-flash-lite","astra.langchain4j.configuration.GeminiConfiguration");
 
         // Create & Store RAGModel...
         CompositeTemplate compositeTemplate = templater.createCompositeTemplate();

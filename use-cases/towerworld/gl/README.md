@@ -1,6 +1,6 @@
 # Towerworld with Generative Layers
 
-- [`astra-langchain4j/`](../astra-langchain4j): the original by Rem Collier, from [towerworld](https://gitlab.com/astra-language/examples/llm-examples/towerworld), commit `4142392`. We added only the `//` lines for the other models and the empty files `api.key` and `gem.key`.
+- [`astra-langchain4j/`](../astra-langchain4j): the original by Rem Collier, from [towerworld](https://gitlab.com/astra-language/examples/llm-examples/towerworld), commit `4142392`. We added the `//` lines for the other models and the empty files `api.key` and `gem.key`, and changed the [ASTRA version](#astra-version).
 - [`gl/`](../gl): the same agent with Generative Layers (GL), `generative-layers-core` 0.2.7.
 
 Only the call to the LLM goes through GL. All differences in the code are listed below. In the code, `-` is the original and `+` is the version with GL.
@@ -13,6 +13,22 @@ Only the call to the LLM goes through GL. All differences in the code are listed
 | `pom.xml` | Changed |
 | `Question.java` | New |
 | `Lowercase.java` | Exact copy |
+
+## ASTRA version
+
+The original uses ASTRA 2.0.6. Both versions here use 2.8.13:
+
+```diff
+- <version>2.0.6</version>
++ <version>2.8.13</version>
+```
+
+With 2.0.6 the names of the blocks do not reach the LLM ([RAGInput.java#L52-L54](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/RAGInput.java#L52-54)), so it cannot know where the blocks are. This is fixed in 2.8.13:
+
+```text
+2.0.6:   block {A} is on top of {B}.
+2.8.13:  block a is on top of table.
+```
 
 ## `Main.astra`
 
@@ -46,18 +62,18 @@ All lines not shown here are identical, including the prompts.
 
 ```diff
 -         OpenAIAgent::!initialize("../api.key",[temperature(0.0)]);
--         // model.loadApiKeyFromFile("../api.key"); model.initialize("gpt-5.4-mini",[temperature(0.0)]);
--         // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-2.5-flash-lite");
--         // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-3.5-flash-lite");
+-         // model.loadApiKeyFromFile("../api.key"); model.initialize("gpt-5.4-mini","astra.langchain4j.configuration.OpenAiConfiguration",[temperature(0.0)]);
+-         // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-2.5-flash-lite","astra.langchain4j.configuration.GeminiConfiguration");
+-         // model.loadApiKeyFromFile("../gem.key"); model.initialize("gemini-3.5-flash-lite","astra.langchain4j.configuration.GeminiConfiguration");
 +         +binding(gl.bind("main", "openai", "gpt-4o-mini", "temperature=0.0"));
 +         // +binding(gl.bind("main", "openai", "gpt-5.4-mini", "temperature=0.0"));
 +         // +binding(gl.bind("main", "gemini", "gemini-2.5-flash-lite", "temperature=1.0"));
 +         // +binding(gl.bind("main", "gemini", "gemini-3.5-flash-lite", "temperature=1.0"));
 ```
 
-**Temperature.** The default of GL is 0.2 ([ProviderConfig.java#L40](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L40)). The original sets 0.0 for OpenAI, so `gl.bind` sets 0.0 too. The Gemini class of the original cannot set it, so the default of Gemini applies, which is 1.0, and `gl.bind` sets 1.0.
+**Temperature.** The default of GL is 0.2 ([ProviderConfig.java#L40](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L40)). The original sets 0.0 for OpenAI, so `gl.bind` sets 0.0 too. The Gemini lines of `astra-langchain4j` do not set it, so the default of Gemini applies, which is 1.0, and `gl.bind` sets 1.0.
 
-The default model of the original is `gpt-4o-mini` ([OpenAI.java#L17](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L17)).
+The default model of the original is `gpt-4o-mini` ([OpenAIAgent.astra#L4](https://gitlab.com/astra-language/astra-core/-/blob/release-2.8.13/astra-langchain4j/src/main/astra/astra/langchain4j/OpenAIAgent.astra#L4)).
 
 **5. The rule needs the binding**
 
@@ -115,9 +131,9 @@ public class Question extends Module {
 
 | | astra-langchain4j | With GL | Can it change the result? |
 |---|---|---|---|
-| **1. What the LLM receives** | Only the prompt<br>[Main.astra#L107](../astra-langchain4j/src/main/astra/Main.astra#L107)<br>[OpenAI.java#L120-L123](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/OpenAI.java#L120-123) | The prompt and GL's instructions to answer in JSON<br>[Main.astra#L108-L109](src/main/astra/Main.astra#L108-L109)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another plan |
-| **2. Answer format it can read** | The text between ```` ```json ```` and ```` ``` ````<br>[Main.astra#L111-L113](../astra-langchain4j/src/main/astra/Main.astra#L111-L113)<br>[ResponseTemplate.java#L45-L75](https://gitlab.com/astra-language/astra-core/-/blob/release-2.0.6/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L45-75) | JSON with `actions`<br>[Main.astra#L108-L112](src/main/astra/Main.astra#L108-L112)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
-| **3. Service is busy** | At most 2 retries<br>[OpenAiChatModel.java#L73](https://github.com/langchain4j/langchain4j/blob/1.0.0-rc1/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L73) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
+| **1. What the LLM receives** | Only the prompt<br>[Main.astra#L107](../astra-langchain4j/src/main/astra/Main.astra#L107)<br>[LLMModel.java#L173](https://gitlab.com/astra-language/astra-core/-/blob/release-2.8.13/astra-langchain4j/src/main/java/astra/langchain4j/LLMModel.java#L173) | The prompt and GL's instructions to answer in JSON<br>[Main.astra#L108-L109](src/main/astra/Main.astra#L108-L109)<br>[AbstractHttpProvider.java#L76-L80](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L76-L80)<br>[AbstractHttpProvider.java#L136-L143](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L136-L143)<br>[ChatCompletionsProvider.java#L57-L61](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ChatCompletionsProvider.java#L57-L61) | Yes, the LLM may choose another plan |
+| **2. Answer format it can read** | The text between ```` ```json ```` and ```` ``` ````<br>[Main.astra#L111-L113](../astra-langchain4j/src/main/astra/Main.astra#L111-L113)<br>[ResponseTemplate.java#L37-L67](https://gitlab.com/astra-language/astra-core/-/blob/release-2.8.13/astra-langchain4j/src/main/java/astra/langchain4j/ResponseTemplate.java#L37-67) | JSON with `actions`<br>[Main.astra#L108-L112](src/main/astra/Main.astra#L108-L112)<br>[KernelDefaults.java#L42-L46](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/KernelDefaults.java#L42-L46) | Yes, an answer that one version can read may be unusable for the other |
+| **3. Service is busy** | At most 2 retries<br>[OpenAiChatModel.java#L80](https://github.com/langchain4j/langchain4j/blob/1.11.0/langchain4j-open-ai/src/main/java/dev/langchain4j/model/openai/OpenAiChatModel.java#L80) | Up to 4, with long waits<br>[AbstractHttpProvider.java#L146-L164](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/AbstractHttpProvider.java#L146-L164)<br>[ProviderConfig.java#L49-L52](https://github.com/generativelayers/framework/blob/538d3f9d246c35ee12ed9a8e8d67821b2f2e5fc9/core/src/main/java/gl/provider/ProviderConfig.java#L49-L52) | Mostly the time |
 
 **Quotes.** GL 0.2.7 drops the quotes inside a list, so the agent puts them back:
 
@@ -131,7 +147,7 @@ public class Question extends Module {
 
 ## How to run
 
-You need Git, Maven, JDK 17 and an OpenAI API key. `mvn -v` must show Java version 17. Replace `your-key` with your key.
+You need Git, Maven, JDK 17 or newer and an OpenAI API key. Replace `your-key` with your key.
 
 **1. Download the project**
 
